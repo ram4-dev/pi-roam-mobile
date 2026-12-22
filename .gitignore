@@ -1,0 +1,9 @@
+node_modules/
+.expo/
+dist/
+app/android/
+app/ios/
+*.apk
+.env*
+google-services.json
+GoogleService-Info.plist
