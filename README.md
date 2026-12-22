@@ -17,6 +17,18 @@ La app muestra la página de tu Pi, así que tiene lo mismo que el navegador, co
 que una página no puede hacer: iniciar sesión con el QR, guardar el acceso en el Keychain o Keystore, las notificaciones
 y abrir la sesión de la que tocás.
 
+No es una app oficial de Pi ni de Earendil.
+
+## Instalar
+
+1. **En tu Pi**, instalá el plugin (paso 1, acá abajo).
+2. **En el teléfono Android**, bajá el APK de [Releases](https://github.com/ram4-dev/pi-roam-mobile/releases) y abrilo. Android
+   pide permiso para instalar apps de fuera de Play Store.
+3. Abrí la app y tocá **Entrar con Radius**, o usá la dirección propia de tu Pi (paso 2).
+
+No hace falta compilar nada: los avisos de esos APK pasan por el Expo y el Firebase de este proyecto, sin el nombre ni el texto
+de tus sesiones ([qué datos salen](PRIVACY.md)). Para usar tus propias cuentas, o para iPhone, compilala vos (paso 3).
+
 ## 1. Instalar el plugin
 
 Funciona con Pi Roam 1.10.0 o posterior. Va en el Pi donde corren tus sesiones, no en el dispositivo que lo mira.
