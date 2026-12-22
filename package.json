@@ -1,15 +1,24 @@
 {
 	"name": "pi-roam-mobile",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"private": true,
 	"type": "module",
-	"chord": { "plugins": ["plugin"] },
-	"engines": { "node": ">=26.15.1" },
-	"peerDependencies": { "@earendil-works/pi-roam": "^1.10.0" },
+	"chord": {
+		"plugins": [
+			"plugin"
+		]
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
 	"devDependencies": {
 		"@biomejs/biome": "2.3.5",
 		"@earendil-works/pi-roam": "1.11.0",
 		"@types/node": "22.19.19",
+		"@types/react": "^19.2.0",
 		"typescript": "7.1.1-rc"
 	},
 	"scripts": {

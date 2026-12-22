@@ -1,6 +1,6 @@
 {
   "name": "pi-roam-app",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "main": "index.ts",
@@ -12,15 +12,12 @@
     "test": "node --test \"src/*.test.ts\""
   },
   "dependencies": {
-    "@react-navigation/elements": "^2.9.45",
     "@react-navigation/native": "^7.5.5",
     "@react-navigation/native-stack": "^7.22.0",
-    "@ronradtke/react-native-markdown-display": "9.0.3",
     "expo": "~58.1.4",
     "expo-build-properties": "~58.0.12",
     "expo-camera": "~58.0.15",
     "expo-constants": "~58.0.16",
-    "expo-crypto": "~58.0.9",
     "expo-dev-client": "~58.0.21",
     "expo-device": "~58.0.5",
     "expo-notifications": "~58.1.12",

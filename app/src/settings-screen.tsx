@@ -1,9 +1,8 @@
-// Notifications, the full Pi, and signing out.
+// Notifications on this phone, and signing out.
 import { useEffect, useRef, useState } from "react";
 import { Alert, Linking, ScrollView, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAccount } from "./account";
-import type { ScreenProps } from "./app";
 import { applySettings, type PushSettings, readSettings } from "./push";
 import { useTheme } from "./theme";
 import { Button, Notice } from "./ui";
@@ -22,7 +21,7 @@ const SWITCHES: readonly { readonly key: keyof PushSettings; readonly label: str
   },
 ];
 
-export function SettingsScreen({ navigation }: ScreenProps<"Settings">) {
+export function SettingsScreen() {
   const { account, api, leave, forget, failed } = useAccount();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -120,7 +119,6 @@ export function SettingsScreen({ navigation }: ScreenProps<"Settings">) {
       <Text style={{ color: theme.dim, fontSize: 15 }}>
         {account?.name} en {account?.origin.replace(/^https?:\/\//, "")}
       </Text>
-      <Button plain label="Abrir Pi completo" onPress={() => navigation.navigate("Web", { path: "/", title: "Pi" })} />
       <Button danger label="Cerrar sesión" busy={busy === "leave"} onPress={signOut} />
     </ScrollView>
   );

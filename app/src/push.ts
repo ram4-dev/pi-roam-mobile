@@ -75,15 +75,8 @@ export async function forgetPushes(): Promise<void> {
   await Notifications.dismissAllNotificationsAsync();
 }
 
-export type Opened = { readonly session: string; readonly conversation: string; readonly name: string };
-
 /** The session a tapped notification names; its data is outside input. */
-export function openedBy(response: Notifications.NotificationResponse | null | undefined): Opened | undefined {
-  const { session, conversation, name } = response?.notification.request.content.data ?? {};
-  if (typeof session !== "string" || !/^[\w-]+$/.test(session)) return undefined;
-  return {
-    session,
-    conversation: typeof conversation === "string" && /^\d+$/.test(conversation) ? conversation : "1",
-    name: typeof name === "string" ? name : "Sesión",
-  };
+export function openedBy(response: Notifications.NotificationResponse | null | undefined): string | undefined {
+  const session: unknown = response?.notification.request.content.data?.session;
+  return typeof session === "string" && /^[\w-]+$/.test(session) ? session : undefined;
 }

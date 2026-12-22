@@ -11,7 +11,7 @@ const config: ExpoConfig = {
   name: "Pi Roam",
   slug: "pi-roam-mobile",
   scheme: "piroam",
-  version: "0.1.0",
+  version: "0.2.0",
   orientation: "default",
   platforms: ["ios", "android"],
   userInterfaceStyle: "automatic",

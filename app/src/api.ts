@@ -2,42 +2,6 @@
 import { parseLink } from "./link";
 
 export type Account = { readonly origin: string; readonly token: string; readonly name: string };
-export type Status = "failed" | "working" | "unread" | "idle";
-export type Session = {
-  readonly session: string;
-  readonly name: string;
-  readonly place: string | null;
-  readonly status: Status;
-  readonly touchedAt: number;
-  readonly answeredAt: number;
-  readonly conversation: string;
-};
-export type Row = {
-  readonly id: number;
-  readonly kind: "person" | "agent" | "other" | "assistant" | "notice";
-  readonly text: string;
-  readonly author?: string;
-  readonly at?: number;
-  readonly tools?: string[];
-  readonly images?: number;
-  readonly error?: string;
-};
-export type Live = {
-  readonly busy: boolean;
-  readonly text: string;
-  readonly tools: string[];
-  readonly failure?: { readonly reason: string; readonly detail?: string };
-  readonly queued: { readonly id: number; readonly text: string }[];
-};
-export type Transcript = {
-  readonly rev: string;
-  readonly last: number;
-  readonly reset: boolean;
-  readonly before: number | null;
-  readonly rows: Row[];
-  readonly live: Live;
-};
-export type Place = { readonly workspace: string; readonly name: string; readonly path: string[] };
 export type DeviceSettings = {
   readonly answers: boolean;
   readonly failures: boolean;
@@ -54,16 +18,12 @@ export class ApiError extends Error {
   }
 }
 
-/** Longer than the server's own wait (25 s) for something new. */
-const TIMEOUT_MS = 35_000;
+const TIMEOUT_MS = 20_000;
 
-async function request(url: string, init: RequestInit, signal?: AbortSignal): Promise<unknown> {
+async function request(url: string, init: RequestInit): Promise<unknown> {
   const cut = new AbortController();
-  const abort = () => cut.abort();
-  const timer = setTimeout(abort, TIMEOUT_MS);
-  signal?.addEventListener("abort", abort);
+  const timer = setTimeout(() => cut.abort(), TIMEOUT_MS);
   try {
-    if (signal?.aborted) cut.abort();
     // No cookies: the bearer token is the whole sign-in.
     const response = await fetch(url, { ...init, credentials: "omit", signal: cut.signal });
     const value: unknown = await response.json().catch(() => undefined);
@@ -74,7 +34,6 @@ async function request(url: string, init: RequestInit, signal?: AbortSignal): Pr
     throw new ApiError(0, "No se pudo conectar con tu Pi. Revisá la conexión y que la compu esté encendida.");
   } finally {
     clearTimeout(timer);
-    signal?.removeEventListener("abort", abort);
   }
 }
 
@@ -112,33 +71,11 @@ export class Api {
     this.#base = `${origin}/x/ram4.mobile/v1/`;
     this.#headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
   }
-  #call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  #call<T>(method: string, path: string, body?: unknown): Promise<T> {
     const init = { method, headers: this.#headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
-    return request(this.#base + path, init, signal) as Promise<T>;
+    return request(this.#base + path, init) as Promise<T>;
   }
   me = () => this.#call<{ name: string }>("GET", "me");
-  sessions = (rev: string, signal?: AbortSignal) =>
-    this.#call<{ rev: string; sessions: Session[] }>("GET", `sessions?rev=${rev}`, undefined, signal);
-  places = () => this.#call<{ places: Place[] }>("GET", "places");
-  make = (workspace: string, name: string) =>
-    this.#call<{ session: string }>("POST", "sessions", { workspace, name });
-  transcript = (session: string, conversation: string, rev: string, after: number, signal: AbortSignal) =>
-    this.#call<Transcript>(
-      "GET",
-      `sessions/${session}?conversation=${conversation}&rev=${rev}&after=${after}`,
-      undefined,
-      signal,
-    );
-  earlier = (session: string, conversation: string, before: number) =>
-    this.#call<{ rows: Row[]; before: number | null }>(
-      "GET",
-      `sessions/${session}/entries?conversation=${conversation}&before=${before}`,
-    );
-  send = (session: string, conversation: string, text: string, requestId: string) =>
-    this.#call("POST", `sessions/${session}/send?conversation=${conversation}`, { text, requestId });
-  stop = (session: string, conversation: string) =>
-    this.#call("POST", `sessions/${session}/stop?conversation=${conversation}`);
-  read = (session: string, at: number) => this.#call("POST", `sessions/${session}/read`, { at });
   register = (device: DeviceSettings & { token: string; platform: string }) => this.#call("PUT", "device", device);
   unregister = () => this.#call("DELETE", "device");
   test = () => this.#call("POST", "device/test");

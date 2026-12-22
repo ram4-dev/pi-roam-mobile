@@ -1,4 +1,4 @@
-// The app: signed out it is the connect screen; signed in, a native stack over the sessions.
+// The app: signed out it is the connect screen; signed in, Pi's page with the phone's settings over it.
 import { DarkTheme, DefaultTheme, NavigationContainer, useNavigationContainerRef } from "@react-navigation/native";
 import { createNativeStackNavigator, type NativeStackScreenProps } from "@react-navigation/native-stack";
 import * as Notifications from "expo-notifications";
@@ -8,21 +8,16 @@ import { useEffect, useRef, useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AccountProvider, useAccount } from "./account";
 import { ConnectScreen } from "./connect-screen";
-import { NewSessionScreen } from "./new-session-screen";
+import { PiScreen } from "./pi-screen";
 import { applySettings, openedBy, readSettings } from "./push";
-import { SessionScreen } from "./session-screen";
-import { SessionsScreen } from "./sessions-screen";
 import { SettingsScreen } from "./settings-screen";
 import { useTheme } from "./theme";
-import { WebScreen } from "./web-screen";
 
 export type Routes = {
   Connect: undefined;
-  Sessions: undefined;
-  Session: { session: string; conversation: string; name: string };
-  NewSession: undefined;
+  /** Pi's page; `session` is the one a tapped notification names, `at` the tap. */
+  Pi: { session: string; at: string } | undefined;
   Settings: undefined;
-  Web: { path: string; title: string };
 };
 export type ScreenProps<R extends keyof Routes> = NativeStackScreenProps<Routes, R>;
 
@@ -64,7 +59,7 @@ function Navigation() {
     if (!ready || !account || opened === undefined || handled.current === id) return;
     handled.current = id;
     Notifications.clearLastNotificationResponse();
-    navigation.navigate("Session", opened);
+    navigation.navigate("Pi", { session: opened, at: id ?? "" }, { pop: true });
   }, [tapped, ready, account, navigation]);
 
   if (account === undefined) return null;
@@ -85,20 +80,8 @@ function Navigation() {
           <Stack.Screen name="Connect" component={ConnectScreen} options={{ headerShown: false }} />
         ) : (
           <>
-            <Stack.Screen name="Sessions" component={SessionsScreen} options={{ title: "Sesiones" }} />
-            <Stack.Screen
-              name="Session"
-              component={SessionScreen}
-              getId={({ params }) => params.session}
-              options={({ route }) => ({ title: route.params.name })}
-            />
-            <Stack.Screen
-              name="NewSession"
-              component={NewSessionScreen}
-              options={{ title: "Nueva sesión", presentation: "modal" }}
-            />
+            <Stack.Screen name="Pi" component={PiScreen} options={{ headerShown: false }} />
             <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: "Ajustes" }} />
-            <Stack.Screen name="Web" component={WebScreen} options={({ route }) => ({ title: route.params.title })} />
           </>
         )}
       </Stack.Navigator>

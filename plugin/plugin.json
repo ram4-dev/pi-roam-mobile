@@ -1,9 +1,9 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "ram4.mobile",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"title": "Mobile",
 	"description": "Lets the Pi Roam app for iOS and Android read and write sessions, and pushes a notification when an agent answers or fails.",
 	"icon": "chat_bubble",
-	"requires": ["pi.sessions", "pi.sign-in"]
+	"requires": ["pi.preferences", "pi.sessions", "pi.sign-in"]
 }
