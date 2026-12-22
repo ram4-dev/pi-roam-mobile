@@ -16,8 +16,8 @@ const SWITCHES: readonly { readonly key: keyof PushSettings; readonly label: str
   },
   {
     key: "preview",
-    label: "Mostrar la sesión y el comienzo de la respuesta",
-    hint: "Apagado, el aviso no dice qué sesión es. Prendido, ese texto pasa por los servidores de Expo y de Apple o Google.",
+    label: "Decir qué sesión es y qué necesita",
+    hint: "Viaja cifrado: solo este teléfono lo puede leer.",
   },
 ];
 

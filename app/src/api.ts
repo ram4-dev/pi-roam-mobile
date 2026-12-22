@@ -76,7 +76,7 @@ export abstract class Api {
   protected abstract ask(method: string, path: string, body?: unknown): Promise<unknown>;
   readonly #own = (method: string, path: string, body?: unknown) => this.ask(method, `/x/ram4.mobile/v1/${path}`, body);
   me = () => this.#own("GET", "me") as Promise<{ readonly name: string }>;
-  register = (device: DeviceSettings & { token: string; platform: string }) => this.#own("PUT", "device", device);
+  register = (device: DeviceSettings & { token: string; platform: string; key?: string }) => this.#own("PUT", "device", device);
   unregister = () => this.#own("DELETE", "device");
   test = () => this.#own("POST", "device/test");
   signOut = () => this.ask("POST", SIGN_OUT);

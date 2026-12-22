@@ -2,11 +2,12 @@
 
 export type PushMessage = {
 	readonly to: string;
-	readonly title: string;
-	readonly body: string;
+	/** Left out, with the body, where the app shows what `data` seals. */
+	readonly title?: string;
+	readonly body?: string;
 	readonly data: Readonly<Record<string, string>>;
-	readonly sound: "default";
-	readonly channelId: string;
+	readonly sound?: "default";
+	readonly channelId?: string;
 	readonly priority: "high";
 	/** How long Google and Apple keep it for a phone that is off, in seconds; they would for weeks. */
 	readonly ttl: number;

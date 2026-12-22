@@ -1,7 +1,8 @@
 // The whole way on a real Pi: a phone signs in with a device link, lists and reads sessions, writes to an agent on a
 // scripted model, and is notified through a stand-in for Expo.
 import assert from "node:assert/strict";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { createDecipheriv, createECDH, type ECDH, hkdfSync } from "node:crypto";
+import { cp, mkdtemp, realpath, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -9,6 +10,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf, until, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { MySignIns } from "@earendil-works/pi-roam/v1/sign-in";
@@ -126,6 +128,17 @@ async function eventually<T>(what: string, probe: () => T | undefined | Promise<
 	throw new Error(`never: ${what}`);
 }
 
+/** Opens a sealed notification as the app does (`app/modules/sealed`). */
+function open(sealed: string, pair: ECDH): string {
+	const bytes = Buffer.from(sealed, "base64");
+	const fresh = bytes.subarray(0, 65);
+	const salt = Buffer.concat([fresh, pair.getPublicKey()]);
+	const secret = hkdfSync("sha256", pair.computeSecret(fresh), salt, "pi-roam-mobile notification 1", 32);
+	const decipher = createDecipheriv("aes-256-gcm", Buffer.from(secret), bytes.subarray(65, 77));
+	decipher.setAuthTag(bytes.subarray(-16));
+	return Buffer.concat([decipher.update(bytes.subarray(77, -16)), decipher.final()]).toString("utf8");
+}
+
 /** Sends `text` and long-polls the transcript as the app does, until the agent answered. */
 async function ask(api: Awaited<ReturnType<typeof phone>>, text: string): Promise<Row[]> {
 	const sent = await api("POST", `sessions/${session}/send`, { text, requestId: uuidv7() });
@@ -209,12 +222,70 @@ describe("notifications", () => {
 		assert.equal(pushes.length, 1);
 	});
 
-	it("show the name and the answer only where the phone asks for it", async () => {
+	it("say which session and what it asks, for that phone alone", async () => {
+		const api = await phone(owner);
+		const pair = createECDH("prime256v1");
+		const key = pair.generateKeys("base64");
+		assert.equal((await api("PUT", "device", { ...DEVICE, preview: true, key: "AAAA" })).status, 400);
+		assert.equal((await api("PUT", "device", { ...DEVICE, preview: true, key })).status, 200);
+		await ask(api, "Hola");
+		const push = await eventually("a notification", () => pushes[0]);
+		// What Expo and Google get: whom it is for, and nothing they can read.
+		assert.deepEqual(Object.keys(push).sort(), ["data", "priority", "to", "ttl"]);
+		assert.deepEqual(Object.keys(push.data), ["sealed"]);
+		assert.doesNotMatch(JSON.stringify(push), /Prueba|Hola|Rama/);
+		assert.ok(!JSON.stringify(push).includes(session));
+		const { group, ...shown } = JSON.parse(open(push.data.sealed!, pair)) as Record<string, string>;
+		assert.equal(group?.length, 22);
+		assert.deepEqual(shown, { title: "Prueba", state: "Terminó", text: "Hola, Rama.", session });
+		const other = createECDH("prime256v1");
+		other.generateKeys();
+		assert.throws(() => open(push.data.sealed!, other));
+	});
+
+	it("say nothing of it to a phone that can't open it", async () => {
 		const api = await phone(owner);
 		await api("PUT", "device", { ...DEVICE, preview: true });
 		await ask(api, "Hola");
-		const { title, body } = await eventually("a notification", () => pushes[0]);
-		assert.deepEqual([title, body], ["Prueba", "Hola, **Rama**."]);
+		assert.equal((await eventually("a notification", () => pushes[0])).title, "Pi");
+	});
+
+	it("name the project the session is in", async () => {
+		const folder = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mobile-project-"))));
+		session = await t.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const pi = await things.pi({}, ctx);
+			const by = { kind: "person", person: owner.person } as const;
+			const { workspace } = await makeWorkspace(
+				things,
+				Project,
+				{ workspace: pi, name: "Tienda", input: { folder }, by },
+				ctx,
+			);
+			const provider = await testModelProvider(
+				t,
+				{ workspace, by: owner, script: ["Encontré el error.\n\n¿Lo publico?"] },
+				context,
+			);
+			const input = { model: { provider, model: ids.model("faux-1"), thinking: "off" } as const };
+			const made = await makeWorkspace(
+				things,
+				SessionWorkspace,
+				{ workspace, name: "Arreglar el login", input, by },
+				ctx,
+			);
+			return sessionOf(made.workspace);
+		}, context);
+		const api = await phone(owner);
+		const pair = createECDH("prime256v1");
+		await api("PUT", "device", { ...DEVICE, preview: true, key: pair.generateKeys("base64") });
+		await ask(api, "Hola");
+		const push = await eventually("a notification", () => pushes[0]);
+		const shown = JSON.parse(open(push.data.sealed!, pair)) as Record<string, string>;
+		assert.equal(shown.title, "Tienda › Arreglar el login");
+		assert.equal(shown.state, "Necesita tu respuesta");
+		assert.equal(shown.text, "💬 ¿Lo publico?\nEncontré el error.");
+		await rm(folder, { recursive: true, force: true });
 	});
 
 	it("stay quiet while the person uses Pi on a computer", async () => {

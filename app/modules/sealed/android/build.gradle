@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.ram4.piroam'
+version = '1.0.0'
+
+android {
+  namespace "dev.ram4.piroam.sealed"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // Built from source for this (`expo.autolinking` in package.json): its service is what ours extends.
+  implementation project(':expo-notifications')
+  // The version expo-notifications uses.
+  implementation 'com.google.firebase:firebase-messaging:25.0.1'
+}

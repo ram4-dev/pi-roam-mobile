@@ -9,6 +9,7 @@ import {
 	MyMarks,
 	obj,
 	oneOf,
+	opt,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	RolePlaces,
@@ -32,6 +33,7 @@ import { DEVICE_SETTINGS, Devices } from "./devices.ts";
 import { isExpoToken } from "./expo.ts";
 import { Notifier } from "./notifier.ts";
 import { mobilePlugin } from "./plugin.ts";
+import { isPublicKey } from "./seal.ts";
 import { RecentSessions } from "./selection.ts";
 import { liveOf, rowsOf } from "./transcript.ts";
 
@@ -276,14 +278,21 @@ const make: Handler = async (request, ctx) => {
 	}
 };
 
-const Registration = obj({ token: str({ min: 1, max: 250 }), platform: oneOf("ios", "android"), ...DEVICE_SETTINGS });
+const Registration = obj({
+	token: str({ min: 1, max: 250 }),
+	platform: oneOf("ios", "android"),
+	/** The phone's public key; an app from before it, or one that can't open sealed notifications, sends none. */
+	key: opt(str({ max: 200 })),
+	...DEVICE_SETTINGS,
+});
 
 const register: Handler = async (request, ctx, { person, signIn }) => {
-	const device: Static<typeof Registration> = await bodyOf(request, Registration);
+	const { key, ...device }: Static<typeof Registration> = await bodyOf(request, Registration);
 	if (!isExpoToken(device.token)) throw refuse(400, "not an Expo push token");
+	if (key !== undefined && !isPublicKey(key)) throw refuse(400, "not a phone's public key");
 	if (signIn === undefined) throw refuse(403, "a phone registers with a sign-in of its own");
 	const devices = await ctx.get(Devices, {});
-	await devices.put({ ...device, person, signIn }, ctx);
+	await devices.put({ ...device, key: key ?? null, person, signIn }, ctx);
 	return {};
 };
 

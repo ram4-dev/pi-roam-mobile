@@ -1,0 +1,4 @@
+{
+  "platforms": ["android"],
+  "android": { "modules": ["dev.ram4.piroam.sealed.SealedModule"] }
+}

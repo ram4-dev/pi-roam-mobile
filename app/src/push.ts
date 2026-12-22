@@ -4,13 +4,16 @@ import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import { Sealed } from "../modules/sealed";
 import type { Api, DeviceSettings } from "./api";
 
-const KEY = "push-settings";
+const KEY = "push-settings-2";
+/** What versions before sealed notifications kept: their "no details" was about who could read them, not this. */
+const OLD_KEY = "push-settings";
 
 export type PushSettings = DeviceSettings & { readonly on: boolean };
 
-const DEFAULTS: PushSettings = { on: true, answers: true, failures: true, preview: false, quietWhileActive: true };
+const DEFAULTS: PushSettings = { on: true, answers: true, failures: true, preview: true, quietWhileActive: true };
 
 /** The session on screen: its own answers show there, not as notifications. */
 let shown: string | undefined;
@@ -33,7 +36,10 @@ async function dismiss(session: string) {
 
 export async function readSettings(): Promise<PushSettings> {
   const kept = await SecureStore.getItemAsync(KEY);
-  return kept === null ? DEFAULTS : { ...DEFAULTS, ...(JSON.parse(kept) as Partial<PushSettings>) };
+  if (kept !== null) return { ...DEFAULTS, ...(JSON.parse(kept) as Partial<PushSettings>) };
+  const old = await SecureStore.getItemAsync(OLD_KEY);
+  if (old === null) return DEFAULTS;
+  return { ...DEFAULTS, ...(JSON.parse(old) as Partial<PushSettings>), preview: DEFAULTS.preview };
 }
 
 /**
@@ -47,7 +53,8 @@ export async function applySettings(api: Api, settings: PushSettings, ask: boole
     await api.unregister();
     return undefined;
   }
-  if (!Device.isDevice) return "Las notificaciones necesitan un teléfono real.";
+  // An emulator with Google's services gets them too; only a development build says so.
+  if (!Device.isDevice && !__DEV__) return "Las notificaciones necesitan un teléfono real.";
   const projectId: unknown = Constants.expoConfig?.extra?.eas?.projectId;
   if (typeof projectId !== "string") return "Esta compilación no tiene proyecto de Expo (EAS_PROJECT_ID).";
   if (Platform.OS === "android")
@@ -66,12 +73,13 @@ export async function applySettings(api: Api, settings: PushSettings, ask: boole
   } catch (error) {
     return `El teléfono no obtuvo su token de notificaciones: ${error instanceof Error ? error.message : String(error)}`;
   }
-  await api.register({ ...wanted, token, platform: Platform.OS });
+  const key = Sealed?.publicKey();
+  await api.register({ ...wanted, token, platform: Platform.OS, ...(key === undefined ? {} : { key }) });
   return undefined;
 }
 
 export async function forgetPushes(): Promise<void> {
-  await SecureStore.deleteItemAsync(KEY);
+  await Promise.all([SecureStore.deleteItemAsync(KEY), SecureStore.deleteItemAsync(OLD_KEY)]);
   await Notifications.dismissAllNotificationsAsync();
 }
 
