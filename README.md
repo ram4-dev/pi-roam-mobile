@@ -78,3 +78,7 @@ cd app && npm run check && npm test
 
 Para usar `demo` desde un emulador, compilá el perfil `development` (permite http, solo para localhost), corré el
 `adb reverse` que imprime y arrancá `npm start` en `app/`.
+
+## Licencia
+
+[MIT](LICENSE).
