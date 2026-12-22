@@ -25,8 +25,10 @@ Agents get no tools from it.
 
 - A phone is notified only of sessions its person may read, checked at each send.
 - A phone belongs to the sign-in it registered with: ending that sign-in in Pi ends its notifications.
-- A notification says the session's name and that the agent answered. The answer's first words go in it only if the
-  phone's owner turns that on, since they pass through Expo's and Apple's or Google's servers.
+- A notification says only "Un agente respondió" or that one failed: neither the session's name nor its words leave the
+  Pi. With the session's id, which opens nothing without access to it, that is all Expo and Google or Apple get. The
+  phone's owner may turn on the name and the answer's first words.
+- A phone that is off gets what happened in the last 12 hours; older notifications are dropped on the way.
 - Answers that arrive while the Pi is off or restarting are not notified.
 - Through Radius the app signs in with the person's Radius account; at the Pi's own address, with a device link, which
   needs a host name in **Public address**.

@@ -118,7 +118,7 @@ export function PiScreen({ route, navigation }: ScreenProps<"Pi">) {
           ref={view}
           source={{ uri: address.uri }}
           originWhitelist={["*"]}
-          applicationNameForUserAgent="PiRoamApp/0.3"
+          applicationNameForUserAgent="PiRoamApp/0.4"
           injectedJavaScriptBeforeContentLoaded={startScript(address.origin, token)}
           style={{ backgroundColor: behind }}
           allowsBackForwardNavigationGestures

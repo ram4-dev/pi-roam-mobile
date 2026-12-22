@@ -17,7 +17,8 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { mobilePlugin } from "./plugin.ts";
 
-/** What a phone wants to hear about. `preview` puts the answer's first words in the notification. */
+/** What a phone wants to hear about. `preview` puts the session's name and the answer's first words in
+ * the notification; without it neither leaves the Pi. */
 export const DEVICE_SETTINGS = { answers: bool(), failures: bool(), preview: bool(), quietWhileActive: bool() };
 
 const DEVICE = {

@@ -8,6 +8,8 @@ export type PushMessage = {
 	readonly sound: "default";
 	readonly channelId: string;
 	readonly priority: "high";
+	/** How long Google and Apple keep it for a phone that is off, in seconds; they would for weeks. */
+	readonly ttl: number;
 	/** Android replaces a session's older notification by this tag; iOS groups by `threadId`. */
 	readonly tag?: string;
 	readonly threadId?: string;

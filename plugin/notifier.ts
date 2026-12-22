@@ -1,5 +1,6 @@
 // When to notify: follows every session's row facts and, as one gets a new answer or fails, tells the phones of the
 // people who may read it. It waits a moment first and stays quiet for a person using Pi on a computer just then.
+import { createHash } from "node:crypto";
 import {
 	arr,
 	BACKGROUND_CONTEXT,
@@ -44,6 +45,8 @@ export const Notifier = mobilePlugin.local("notifier", {
 
 /** The Android channel the app makes. */
 const CHANNEL = "sessions";
+/** How long a notification waits for a phone that is off: half a day, then it is dropped wherever it waits. */
+const TTL_S = 12 * 60 * 60;
 /** How long Expo takes to have a receipt. */
 const RECEIPT_MS = 15 * 60_000;
 /** How long after their last touch a person counts as at their computer: a few of the page's reports. */
@@ -54,6 +57,7 @@ const delay = () => Number(process.env.PI_MOBILE_PUSH_DELAY_MS ?? 5_000);
 export type News = {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
+	/** The session's name: it leaves the Pi only for a phone that asks for it. */
 	readonly name: string;
 	readonly kind: "answer" | "failure";
 	readonly at: EpochMs;
@@ -74,6 +78,29 @@ export function newsOf(row: SelectionRow, seen: Seen | undefined, since: number)
 	if (failed && !(seen?.failed ?? row.touchedAt <= since)) return { ...base, kind: "failure" };
 	if (answeredAt > (seen?.answeredAt ?? since)) return { ...base, kind: "answer" };
 	return undefined;
+}
+
+/**
+ * The notification of `news` for `device`. It goes through Expo's servers and Google's or Apple's, in the app maker's
+ * accounts, so by default it says only that something happened: no name, no words. The session's id goes along for the
+ * tap to open it: it opens nothing for who may not read the session.
+ */
+export function messageOf(news: News, device: Device, preview: string): PushMessage {
+	const plain = news.kind === "answer" ? "Un agente respondió" : "Un agente se detuvo por un error";
+	// Groups a session's notifications on the phone, and tells no one else which they are.
+	const group = createHash("sha256").update(`${device.token} ${news.session}`).digest("base64url").slice(0, 22);
+	return {
+		to: device.token,
+		title: device.preview ? news.name : "Pi",
+		body: device.preview && preview !== "" ? preview : plain,
+		data: { session: news.session },
+		sound: "default",
+		channelId: CHANNEL,
+		priority: "high",
+		ttl: TTL_S,
+		tag: group,
+		threadId: group,
+	};
 }
 
 export function serveNotifier(host: FacetHost<PiRoamPrincipal>): void {
@@ -153,20 +180,7 @@ export function serveNotifier(host: FacetHost<PiRoamPrincipal>): void {
 					control.release();
 					preview = (answers.at(-1)?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 180);
 				}
-				const plain = news.kind === "answer" ? "El agente respondió" : "El agente se detuvo por un error";
-				const errors = await push(
-					told.map((device) => ({
-						to: device.token,
-						title: news.name,
-						body: device.preview && preview !== "" ? preview : plain,
-						data: { session: news.session, conversation: news.conversation, name: news.name },
-						sound: "default",
-						channelId: CHANNEL,
-						priority: "high",
-						tag: news.session,
-						threadId: news.session,
-					})),
-				);
+				const errors = await push(told.map((device) => messageOf(news, device, preview)));
 				for (const error of errors) reportError("mobile: a notification was refused", error, ctx);
 			}, BACKGROUND_CONTEXT);
 
@@ -198,6 +212,7 @@ export function serveNotifier(host: FacetHost<PiRoamPrincipal>): void {
 						sound: "default",
 						channelId: CHANNEL,
 						priority: "high",
+						ttl: TTL_S,
 					})),
 				);
 				if (errors.length > 0) throw new Error(`mobile: ${errors.join("; ")}`);

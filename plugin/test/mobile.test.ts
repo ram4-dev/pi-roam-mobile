@@ -191,7 +191,7 @@ describe("the app's API", () => {
 });
 
 describe("notifications", () => {
-	it("tell the phones of those who may read the session, without its text", async () => {
+	it("tell the phones of those who may read the session, without its name or its text", async () => {
 		const api = await phone(owner);
 		assert.equal((await api("PUT", "device", DEVICE)).status, 200);
 		const ann = await phone(await person(t, { name: "Ann" }, context));
@@ -199,17 +199,22 @@ describe("notifications", () => {
 		await ask(api, "Hola");
 		const push = await eventually("a notification", () => pushes[0]);
 		assert.equal(push.to, TOKEN);
-		assert.equal(push.body, "El agente respondió");
+		assert.deepEqual([push.title, push.body], ["Pi", "Un agente respondió"]);
+		// All that leaves the Pi: nothing of the session but its id.
+		assert.deepEqual(push.data, { session });
+		assert.doesNotMatch(JSON.stringify(push), /Prueba|Hola|Rama/);
+		assert.equal((push as unknown as { ttl: number }).ttl, 43_200);
 		assert.equal(push.data.session, session);
 		await new Promise((done) => setTimeout(done, 500));
 		assert.equal(pushes.length, 1);
 	});
 
-	it("show the answer only where the phone asks for it", async () => {
+	it("show the name and the answer only where the phone asks for it", async () => {
 		const api = await phone(owner);
 		await api("PUT", "device", { ...DEVICE, preview: true });
 		await ask(api, "Hola");
-		assert.equal((await eventually("a notification", () => pushes[0])).body, "Hola, **Rama**.");
+		const { title, body } = await eventually("a notification", () => pushes[0]);
+		assert.deepEqual([title, body], ["Prueba", "Hola, **Rama**."]);
 	});
 
 	it("stay quiet while the person uses Pi on a computer", async () => {

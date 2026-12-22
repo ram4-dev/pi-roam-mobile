@@ -16,8 +16,8 @@ const SWITCHES: readonly { readonly key: keyof PushSettings; readonly label: str
   },
   {
     key: "preview",
-    label: "Mostrar el comienzo de la respuesta",
-    hint: "El texto pasa por los servidores de Expo y de Apple o Google.",
+    label: "Mostrar la sesión y el comienzo de la respuesta",
+    hint: "Apagado, el aviso no dice qué sesión es. Prendido, ese texto pasa por los servidores de Expo y de Apple o Google.",
   },
 ];
 
