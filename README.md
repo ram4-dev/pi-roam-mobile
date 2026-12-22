@@ -13,8 +13,9 @@ Cliente nativo de Pi Roam para iOS y Android, con notificaciones push. Son dos p
      └── Apple / Google ◀── Expo ◀┘
 ```
 
-La app muestra las sesiones y las conversaciones en vivo, manda mensajes, detiene agentes y crea sesiones. Pizarras,
-archivos, terminales y configuración se abren en la página de Pi, dentro de la app y con la misma sesión.
+La app muestra la página de tu Pi, así que tiene lo mismo que el navegador, con tus plugins incluidos. Lo nativo es lo
+que una página no puede hacer: iniciar sesión con el QR, guardar el acceso en el Keychain o Keystore, las notificaciones
+y abrir la sesión de la que tocás.
 
 ## 1. Instalar el plugin
 
@@ -64,7 +65,7 @@ APK para instalar.
 ## 4. Entrar
 
 En Pi: **Your settings** → **Sign-ins and security** → **Sign in another device**. Escaneá el código con la app y
-probá las notificaciones en **Ajustes** → **Probar notificación**.
+probá las notificaciones en **Tu configuración** → **Este teléfono** → **Ajustes del teléfono**.
 
 ## Desarrollo
 
@@ -75,5 +76,5 @@ npm run demo                  # un Pi descartable con un modelo simulado, para p
 cd app && npm run check && npm test
 ```
 
-Para usar `demo` desde un emulador, compilá con `PI_LOCALHOST=1` (permite http, solo para localhost) y corré el
-`adb reverse` que imprime.
+Para usar `demo` desde un emulador, compilá el perfil `development` (permite http, solo para localhost), corré el
+`adb reverse` que imprime y arrancá `npm start` en `app/`.

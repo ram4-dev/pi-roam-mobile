@@ -25,10 +25,23 @@ export const startScript = (origin: string, token: string): string => `(() => {
   addEventListener("popstate", moved);
   moved();
   let color;
+  let probe;
+  const pixel = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  // The bars of the system take the colour of Pi's own bar: its canvas token, as the browser resolves it.
   const painted = () => {
     if (!document.body) return;
-    const now = getComputedStyle(document.body).backgroundColor;
-    if (now !== color && !/^rgba\\(.*, 0\\)$/.test(now)) { color = now; tell({ type: "canvas", color }); }
+    if (!probe?.isConnected) {
+      probe = document.body.appendChild(document.createElement("i"));
+      probe.hidden = true;
+      probe.style.backgroundColor = "var(--semantic-color-background-canvas)";
+    }
+    // Painted and read back: the token may be in a colour space the app doesn't know (oklch).
+    pixel.clearRect(0, 0, 1, 1);
+    pixel.fillStyle = getComputedStyle(probe).backgroundColor;
+    pixel.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data;
+    const now = "rgb(" + r + ", " + g + ", " + b + ")";
+    if (a === 255 && now !== color) { color = now; tell({ type: "canvas", color }); }
   };
   addEventListener("DOMContentLoaded", painted);
   addEventListener("load", painted);

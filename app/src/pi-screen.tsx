@@ -78,7 +78,7 @@ export function PiScreen({ route, navigation }: ScreenProps<"Pi">) {
         backgroundColor: behind,
       }}
     >
-      <StatusBar style={isDark(behind) || (canvas === undefined && theme.dark) ? "light" : "dark"} />
+      <StatusBar style={(canvas === undefined ? theme.dark : isDark(canvas)) ? "light" : "dark"} />
       <WebView<object>
         ref={view}
         source={{ uri: origin + start }}

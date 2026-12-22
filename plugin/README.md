@@ -10,7 +10,7 @@ when an agent answers or fails.
   decide what they see and do.
 - **Notifications** through Expo's push service: one as a session gets a new final answer, one as a run fails.
 - **Quiet while you are at the computer**: Pi's page tells the server when you use it; a phone that asks for it gets
-  nothing for the minute after.
+  nothing for the minute after. Using Pi on a phone doesn't count.
 
 Agents get no tools from it.
 
@@ -18,7 +18,8 @@ Agents get no tools from it.
 
 1. Install the app and open it.
 2. In Pi: **Your settings** → **Sign-ins and security** → **Sign in another device**, and scan its QR code.
-3. In the app's **Ajustes**, choose what notifies you.
+3. In the app, **Your settings** → **This phone** opens the phone's own settings: what notifies you, a trial
+   notification, signing out.
 
 ## Rules
 
