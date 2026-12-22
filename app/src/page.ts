@@ -1,4 +1,4 @@
-import type { PageAnswer } from "./page-line.ts";
+import { LEFT, type PageAnswer } from "./page-line.ts";
 
 // What passes between the app and Pi's page: the script the page starts with, its messages, and a session's address.
 
@@ -25,7 +25,15 @@ const RADIUS_SIGN_IN = "/_pi-roam/sign-in/radius/";
 const withToken = (token: string) => `localStorage.setItem(${quoted(SIGN_IN)}, ${quoted(token)});`;
 
 /** The page signs itself in at its first load through Radius, then goes back to where it was going. */
-const throughRadius = `if (location.pathname.startsWith("/_pi-roam/")) return;
+const throughRadius = `const left = sessionStorage.getItem("${LEFT}");
+  if (left) {
+    // Signed out by the app: said, and not signed in again.
+    sessionStorage.removeItem("${LEFT}");
+    localStorage.removeItem(${quoted(SIGN_IN)});
+    tell({ type: "answer", id: left, status: 200, text: "" });
+    return;
+  }
+  if (location.pathname.startsWith("/_pi-roam/")) return;
   if (!localStorage.getItem(${quoted(SIGN_IN)})) {
     sessionStorage.setItem("piroam-to", location.pathname + location.search);
     location.replace(${quoted(RADIUS_SIGN_IN)});
@@ -44,8 +52,8 @@ const throughRadius = `if (location.pathname.startsWith("/_pi-roam/")) return;
  */
 export const startScript = (origin: string, token: string | undefined): string => `(() => {
   if (location.origin !== ${quoted(origin)}) return;
-  ${token === undefined ? throughRadius : withToken(token)}
   const tell = (message) => window.ReactNativeWebView.postMessage(JSON.stringify(message));
+  ${token === undefined ? throughRadius : withToken(token)}
   let path;
   const moved = () => {
     if (location.pathname === path) return;
@@ -80,7 +88,8 @@ export const startScript = (origin: string, token: string | undefined): string =
   };
   addEventListener("DOMContentLoaded", painted);
   addEventListener("load", painted);
-  new MutationObserver(() => requestAnimationFrame(painted)).observe(document.documentElement, { attributes: true });
+  addEventListener("DOMContentLoaded", () =>
+    new MutationObserver(() => requestAnimationFrame(painted)).observe(document.documentElement, { attributes: true }));
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => requestAnimationFrame(painted));
 })(); true;`;
 

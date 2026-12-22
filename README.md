@@ -26,15 +26,29 @@ git). Después, **Apply**.
 
 ## 2. Que el teléfono llegue a tu Pi
 
-La app necesita una dirección https. Con Tailscale en la compu y en el teléfono:
+Hay dos formas, y la app ofrece las dos al entrar.
+
+| | Radius | Dirección propia (Tailscale) |
+| --- | --- | --- |
+| Desde cualquier red | Sí, sin nada más en el teléfono | Con Tailscale activado en el teléfono |
+| Quién puede ver el tráfico | Radius, y Cloudflare que está delante: el cifrado no es de punta a punta | Nadie en el medio |
+| Qué abre tu Pi | Tu cuenta de Radius: usá verificación en dos pasos | Un enlace de un solo uso hecho en tu Pi |
+
+**Radius:** en Pi, **Global** → **Settings** → **Radius**, iniciá sesión y prendé **Remote access**. La app pide un código que
+aprobás en el navegador del teléfono, donde Google y GitHub funcionan como siempre. Tu Pi no abre ningún puerto.
+
+La app guarda en el Keychain o Keystore una credencial de Radius que vale para toda la API de tu cuenta, no solo para abrir
+tu Pi: Radius no ofrece un permiso más chico. **Cerrar sesión** en la app la anula. Se presenta ante Radius como cliente
+de Pi, porque Radius no deja abrir un Pi a ningún otro.
+
+**Tailscale:** con Tailscale en la compu y en el teléfono:
 
 ```sh
 tailscale serve --bg <puerto de Pi>   # el que imprime `pi-roam`
 tailscale serve status                # muestra https://<compu>.<tailnet>.ts.net
 ```
 
-Agregá ese nombre, sin `https://`, en Pi: **Global** → **Settings** → **Public address**. Solo tus dispositivos de
-Tailscale llegan a él. El acceso remoto por Radius no sirve para la app: no permite iniciar sesión con un enlace.
+Agregá ese nombre, sin `https://`, en Pi: **Global** → **Settings** → **Public address**.
 
 ## 3. Compilar la app
 
@@ -64,8 +78,8 @@ APK para instalar.
 
 ## 4. Entrar
 
-En Pi: **Your settings** → **Sign-ins and security** → **Sign in another device**. Escaneá el código con la app y
-probá las notificaciones en **Tu configuración** → **Este teléfono** → **Ajustes del teléfono**.
+Con Radius, tocá **Entrar con Radius**. Con Tailscale, abrí en Pi **Your settings** → **Sign-ins and security** →
+**Sign in another device** y escaneá el código. Después probá las notificaciones en **Tu configuración** → **Este teléfono** → **Ajustes del teléfono**.
 
 ## Desarrollo
 

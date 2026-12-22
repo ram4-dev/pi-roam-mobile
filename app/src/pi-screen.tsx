@@ -52,7 +52,11 @@ export function PiScreen({ route, navigation }: ScreenProps<"Pi">) {
 
   // The sign-in may have ended at the Pi, or on its page: the first screen is back then. Through Radius the page makes
   // another itself (`signInAgain`, by the answer's 401).
-  const check = useCallback(() => void api.me().catch(radius ? () => {} : failed), [api, radius, failed]);
+  const check = useCallback(() => {
+    api.me().catch((error: unknown) => {
+      if (!radius) failed(error);
+    });
+  }, [api, radius, failed]);
   const signedInAgain = useRef(0);
   const signInAgain = () => {
     // A sign-in refused right after it was made is no ended one.

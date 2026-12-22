@@ -81,7 +81,18 @@ function Navigation() {
         ) : (
           <>
             <Stack.Screen name="Pi" component={PiScreen} options={{ headerShown: false }} />
-            <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: "Ajustes" }} />
+            {/* Over Pi's page, which stays in the window: Android hears no page out of it, and through Radius these
+                settings ask the Pi by its page. */}
+            <Stack.Screen
+              name="Settings"
+              component={SettingsScreen}
+              options={{
+                title: "Ajustes",
+                presentation: "transparentModal",
+                animation: "slide_from_right",
+                contentStyle: { backgroundColor: theme.back },
+              }}
+            />
           </>
         )}
       </Stack.Navigator>

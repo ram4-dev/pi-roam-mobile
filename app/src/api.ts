@@ -69,6 +69,8 @@ export async function signIn(text: string): Promise<DirectAccount> {
   return { origin, token: answer.token, name };
 }
 
+const SIGN_OUT = "/_pi-roam/sign-out";
+
 /** What the app asks the Pi, however it is reached. */
 export abstract class Api {
   protected abstract ask(method: string, path: string, body?: unknown): Promise<unknown>;
@@ -77,7 +79,7 @@ export abstract class Api {
   register = (device: DeviceSettings & { token: string; platform: string }) => this.#own("PUT", "device", device);
   unregister = () => this.#own("DELETE", "device");
   test = () => this.#own("POST", "device/test");
-  signOut = () => this.ask("POST", "/_pi-roam/sign-out");
+  signOut = () => this.ask("POST", SIGN_OUT);
 }
 
 export class DirectApi extends Api {
@@ -102,7 +104,7 @@ export class PageApi extends Api {
     this.#line = line;
   }
   protected async ask(method: string, path: string, body?: unknown): Promise<unknown> {
-    const { status, value } = await this.#line.ask(method, path, body);
+    const { status, value } = await this.#line.ask(method, path, body, path === SIGN_OUT);
     if (status >= 200 && status < 300) return value;
     if (status === 401) throw new ApiError(0, "Tu Pi pidió entrar de nuevo. Probá otra vez.");
     throw new ApiError(status, status === 0 ? "No se pudo conectar con tu Pi." : words(status, value));

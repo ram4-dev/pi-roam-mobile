@@ -17,7 +17,7 @@ Agents get no tools from it.
 ## For people
 
 1. Install the app and open it.
-2. In Pi: **Your settings** → **Sign-ins and security** → **Sign in another device**, and scan its QR code.
+2. Enter through Radius; or, at the Pi's own address, in Pi: **Your settings** → **Sign-ins and security** → **Sign in another device**, and scan its QR code.
 3. In the app, **Your settings** → **This phone** opens the phone's own settings: what notifies you, a trial
    notification, signing out.
 
@@ -28,7 +28,8 @@ Agents get no tools from it.
 - A notification says the session's name and that the agent answered. The answer's first words go in it only if the
   phone's owner turns that on, since they pass through Expo's and Apple's or Google's servers.
 - Answers that arrive while the Pi is off or restarting are not notified.
-- A Pi reached only through Radius can't sign the app in: it needs a host name in **Public address**.
+- Through Radius the app signs in with the person's Radius account; at the Pi's own address, with a device link, which
+  needs a host name in **Public address**.
 
 ## Configuration
 

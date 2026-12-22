@@ -4,6 +4,9 @@ import { ApiError } from "./errors.ts";
 
 export type PageAnswer = { readonly id: string; readonly status: number; readonly text: string };
 
+/** Where a page that signs out keeps the request's id for the page that loads after it (`page.ts`). */
+export const LEFT = "piroam-left";
+
 type Waiting = { readonly script: string; readonly done: (answer: PageAnswer) => void };
 
 /** Longer than a first open: Radius, then Pi's page, then its sign-in. */
@@ -32,9 +35,15 @@ export class PageLine {
     this.#waiting.get(answer.id)?.done(answer);
   }
 
-  ask(method: string, path: string, body?: unknown): Promise<{ readonly status: number; readonly value: unknown }> {
+  /** `leaves`: the request ends the page's sign-in, so a page loading again after it is its answer. */
+  ask(
+    method: string,
+    path: string,
+    body?: unknown,
+    leaves = false,
+  ): Promise<{ readonly status: number; readonly value: unknown }> {
     const id = `${this.#prefix}-${++this.#last}`;
-    const script = askScript(id, method, path, body);
+    const script = askScript(id, method, path, body, leaves);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#waiting.delete(id);
@@ -60,18 +69,22 @@ export class PageLine {
 }
 
 /** Makes the request in the page and posts its answer; made twice (a page that loaded again), the first one counts. */
-const askScript = (id: string, method: string, path: string, body: unknown): string => `(async () => {
+const askScript = (id: string, method: string, path: string, body: unknown, leaves: boolean): string => `(async () => {
   const tell = (status, text) =>
     window.ReactNativeWebView.postMessage(JSON.stringify({ type: "answer", id: ${quoted(id)}, status, text }));
+  const left = (value) => ${leaves} && (value ? sessionStorage.setItem("${LEFT}", value) : sessionStorage.removeItem("${LEFT}"));
   try {
+    left(${quoted(id)});
     const body = ${quoted(body === undefined ? undefined : JSON.stringify(body))};
     const response = await fetch(${quoted(path)}, {
       method: ${quoted(method)},
       headers: { authorization: "Bearer " + localStorage.getItem("pi.sign-in"), "content-type": "application/json" },
       ...(body === undefined ? {} : { body }),
     });
+    if (!response.ok) left();
     tell(response.status, (await response.text()).slice(0, 20000));
   } catch {
+    left();
     tell(0, "");
   }
 })(); true;`;
