@@ -18,6 +18,8 @@ archivos, terminales y configuración se abren en la página de Pi, dentro de la
 
 ## 1. Instalar el plugin
 
+Funciona con Pi Roam 1.10.0 o posterior. Va en el Pi donde corren tus sesiones, no en el dispositivo que lo mira.
+
 En Pi: **Plugins** → **Add plugin**, con la ruta de este repositorio en la máquina donde corre tu Pi (o su dirección de
 git). Después, **Apply**.
 
