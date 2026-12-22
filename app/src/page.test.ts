@@ -58,3 +58,24 @@ it("signs in through Radius once and goes where it was going", () => {
   assert.equal(visit("/", "", local, session), "/?app=pi.coding.app");
   assert.equal(visit("/", "?app=pi.coding.app", local, session), "stays");
 });
+
+it("loads a page again, once, that was under way before it was signed in", () => {
+  const visit = (head: object | null, local: Map<string, string>) => {
+    let reloads = 0;
+    try {
+      new Function("location", "localStorage", "document", "window", startScript("https://pi.example", "t"))(
+        { origin: "https://pi.example", pathname: "/", reload: () => void reloads++ },
+        { getItem: (key: string) => local.get(key) ?? null, setItem: (key: string, value: string) => void local.set(key, value) },
+        { head },
+        { ReactNativeWebView: { postMessage: () => {} } },
+      );
+    } catch {
+      // Past the sign-in the script needs a browser.
+    }
+    return reloads;
+  };
+  assert.equal(visit(null, new Map()), 0);
+  const late = new Map<string, string>();
+  assert.equal(visit({}, late), 1);
+  assert.equal(visit({}, late), 0);
+});

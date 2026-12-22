@@ -5,7 +5,8 @@ fallos. Tus sesiones, archivos y claves están en tu Pi, y el teléfono habla co
 
 ## Qué guarda el teléfono
 
-El acceso a tu Pi (o la credencial de Radius) y tus preferencias de avisos, en el Keychain o Keystore. La página de Pi
+El acceso a tu Pi (o la credencial de Radius) y tus preferencias de avisos, en el Keychain o Keystore, y la
+clave que abre los avisos, en el almacenamiento privado de la app. La página de Pi
 guarda además sus datos de uso en el almacenamiento privado de la app. Se borran al desinstalarla.
 
 ## Qué pasa por las cuentas de quien publica la app
@@ -16,13 +17,19 @@ Cloud Messaging (Google) o APNs (Apple), en los proyectos de quien compiló la a
 | Dato | ¿Sale de tu Pi? |
 | --- | --- |
 | Conversaciones, archivos, claves, dirección de tu Pi | Nunca en un aviso |
-| Que un agente respondió o falló, y cuándo | Sí |
-| Identificador de la sesión (un código al azar con la hora en que se creó) | Sí. No abre nada sin acceso a tu Pi |
+| Que hubo una novedad, y cuándo | Sí |
 | Identificador de avisos de tu teléfono | Sí: es a quién se le entrega |
-| Nombre de la sesión y comienzo de la respuesta | **Solo si lo prendés** en los ajustes de la app |
+| Proyecto, sesión, si terminó, falló o necesita algo, y el resumen | **Solo cifrado**: lo abre tu teléfono y nadie más |
 
-El cifrado es por tramos: Expo, Google o Apple podrían leer ese aviso. Expo dice que no guarda su contenido más de lo que
-tarda en entregarlo. Un aviso sin entregar se descarta a las 12 horas. Expo ve también la dirección de internet de tu Pi,
+Cada teléfono crea su propia clave y le da a tu Pi la parte pública. Tu Pi cifra cada aviso con ella (ECDH P-256, HKDF y
+AES-256-GCM) y la app lo abre en el teléfono; la parte privada nunca sale de ahí. El resumen se arma en tu Pi, a partir de
+la respuesta y sin consultar a ningún modelo. Android lo muestra en la pantalla bloqueada según tus ajustes de Android; si
+apagás el detalle en la app, el aviso solo dice que un agente respondió.
+
+Sin detalle, con una app anterior a la 0.5 o en iPhone (todavía), el aviso no va cifrado: dice "Un agente respondió" o que
+se detuvo, y lleva el identificador de la sesión, un código que no abre nada sin acceso a tu Pi.
+
+Un aviso sin entregar se descarta a las 12 horas. Expo ve también la dirección de internet de tu Pi,
 como cualquier servidor al que se conecta.
 
 Quien publica la app ve cantidades en sus consolas (cuántos avisos, cuántos teléfonos), no de quién son ni qué dicen.

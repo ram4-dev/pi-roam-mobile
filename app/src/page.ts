@@ -21,8 +21,17 @@ const quoted = (value: string) => JSON.stringify(value).replace(/</g, "\\u003c")
 /** Where a page that came through Radius signs in as whom Radius names; it opens `/` then. */
 const RADIUS_SIGN_IN = "/_pi-roam/sign-in/radius/";
 
-/** The page signs in as this phone, with the token the app keeps. */
-const withToken = (token: string) => `localStorage.setItem(${quoted(SIGN_IN)}, ${quoted(token)});`;
+/**
+ * The page signs in as this phone, with the token the app keeps. A fresh install's first page may be under way before
+ * Android runs this, and has looked for its sign-in already: it loads again, once, as the token is there then.
+ */
+const withToken = (token: string) => `if (localStorage.getItem(${quoted(SIGN_IN)}) !== ${quoted(token)}) {
+    localStorage.setItem(${quoted(SIGN_IN)}, ${quoted(token)});
+    if (document.head) {
+      location.reload();
+      return;
+    }
+  }`;
 
 /** The page signs itself in at its first load through Radius, then goes back to where it was going. */
 const throughRadius = `const left = sessionStorage.getItem("${LEFT}");

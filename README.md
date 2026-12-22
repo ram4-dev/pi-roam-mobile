@@ -26,8 +26,8 @@ No es una app oficial de Pi ni de Earendil.
    pide permiso para instalar apps de fuera de Play Store.
 3. Abrí la app y tocá **Entrar con Radius**, o usá la dirección propia de tu Pi (paso 2).
 
-No hace falta compilar nada: los avisos de esos APK pasan por el Expo y el Firebase de este proyecto, sin el nombre ni el texto
-de tus sesiones ([qué datos salen](PRIVACY.md)). Para usar tus propias cuentas, o para iPhone, compilala vos (paso 3).
+No hace falta compilar nada: los avisos de esos APK pasan por el Expo y el Firebase de este proyecto, cifrados
+para tu teléfono ([qué datos salen](PRIVACY.md)). Para usar tus propias cuentas, o para iPhone, compilala vos (paso 3).
 
 ## 1. Instalar el plugin
 
@@ -104,6 +104,12 @@ cd app && npm run check && npm test
 
 Para usar `demo` desde un emulador, compilá el perfil `development` (permite http, solo para localhost), corré el
 `adb reverse` que imprime y arrancá `npm start` en `app/`.
+
+## Qué dice un aviso
+
+Arriba, si el agente **terminó**, **falló** o **necesita tu respuesta**; de título, el proyecto o captain y la sesión; y
+después lo que te pide o el comienzo de su respuesta. Lo que un captain le encarga a su tripulación no te avisa: te avisa
+el captain.
 
 ## Privacidad
 
