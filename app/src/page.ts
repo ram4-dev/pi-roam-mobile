@@ -1,3 +1,5 @@
+import type { PageAnswer } from "./page-line.ts";
+
 // What passes between the app and Pi's page: the script the page starts with, its messages, and a session's address.
 
 /** The page's own key for its sign-in (`pi.sign-in`). */
@@ -5,19 +7,52 @@ const SIGN_IN = "pi.sign-in";
 
 /** What the page tells the app: where it is, the colour behind it, or that the person asks for the phone's settings. */
 export type PageMessage =
-  | { readonly type: "path"; readonly path: string }
+  | {
+      readonly type: "path";
+      readonly path: string;
+      /** The first of a document that just loaded. */ readonly start: boolean;
+    }
   | { readonly type: "canvas"; readonly color: string }
-  | { readonly type: "settings" };
+  | { readonly type: "settings" }
+  | ({ readonly type: "answer" } & PageAnswer);
 
 const quoted = (value: string) => JSON.stringify(value).replace(/</g, "\\u003c");
 
-/** Runs before each of the page's documents, and does nothing on any origin but the Pi's. */
-export const startScript = (origin: string, token: string): string => `(() => {
+/** Where a page that came through Radius signs in as whom Radius names; it opens `/` then. */
+const RADIUS_SIGN_IN = "/_pi-roam/sign-in/radius/";
+
+/** The page signs in as this phone, with the token the app keeps. */
+const withToken = (token: string) => `localStorage.setItem(${quoted(SIGN_IN)}, ${quoted(token)});`;
+
+/** The page signs itself in at its first load through Radius, then goes back to where it was going. */
+const throughRadius = `if (location.pathname.startsWith("/_pi-roam/")) return;
+  if (!localStorage.getItem(${quoted(SIGN_IN)})) {
+    sessionStorage.setItem("piroam-to", location.pathname + location.search);
+    location.replace(${quoted(RADIUS_SIGN_IN)});
+    return;
+  }
+  const to = sessionStorage.getItem("piroam-to");
+  sessionStorage.removeItem("piroam-to");
+  if (to && location.pathname === "/" && to !== location.pathname + location.search) {
+    location.replace(to);
+    return;
+  }`;
+
+/**
+ * Runs before each of the page's documents, and does nothing on any origin but the Pi's. `token` is this phone's
+ * sign-in; without one the page came through Radius.
+ */
+export const startScript = (origin: string, token: string | undefined): string => `(() => {
   if (location.origin !== ${quoted(origin)}) return;
-  localStorage.setItem(${quoted(SIGN_IN)}, ${quoted(token)});
+  ${token === undefined ? throughRadius : withToken(token)}
   const tell = (message) => window.ReactNativeWebView.postMessage(JSON.stringify(message));
   let path;
-  const moved = () => { if (location.pathname !== path) { path = location.pathname; tell({ type: "path", path }); } };
+  const moved = () => {
+    if (location.pathname === path) return;
+    const start = path === undefined;
+    path = location.pathname;
+    tell({ type: "path", path, start });
+  };
   for (const name of ["pushState", "replaceState"]) {
     const own = history[name];
     history[name] = function (...args) { own.apply(this, args); moved(); };
@@ -51,18 +86,28 @@ export const startScript = (origin: string, token: string): string => `(() => {
 
 /** Reads a message of the page; `undefined` for anything else: what a page posts is outside input. */
 export function readMessage(data: string): PageMessage | undefined {
-  let message: { type?: unknown; path?: unknown; color?: unknown } | null;
+  let message: { type?: unknown; path?: unknown; start?: unknown; color?: unknown } | null;
   try {
     message = JSON.parse(data);
   } catch {
     return undefined;
   }
   if (message?.type === "settings") return { type: "settings" };
-  if (message?.type === "path" && typeof message.path === "string") return { type: "path", path: message.path };
+  if (message?.type === "path" && typeof message.path === "string")
+    return { type: "path", path: message.path, start: message.start === true };
   if (message?.type === "canvas" && typeof message.color === "string" && /^rgba?\([\d., ]+\)$/.test(message.color))
     return { type: "canvas", color: message.color };
+  const answer = message as Partial<PageAnswer> | null;
+  if (message?.type === "answer" && typeof answer?.id === "string" && typeof answer.status === "number")
+    return { type: "answer", id: answer.id, status: answer.status, text: String(answer.text ?? "") };
   return undefined;
 }
+
+/** The page's sign-in ended at the Pi: forgotten, so loading again makes another. */
+export const SIGN_IN_AGAIN_SCRIPT = `localStorage.removeItem(${quoted(SIGN_IN)}); location.reload(); true;`;
+
+/** Where a page signed out through Radius goes. */
+export const leaves = (origin: string, url: string): boolean => url.startsWith(`${origin}/__leave`);
 
 /** Opens `session` in the page: in place when Pi's plugin answers, else by loading its address. */
 export const openScript = (session: string): string => `(() => {

@@ -67,7 +67,7 @@ export function SettingsScreen() {
   };
 
   const signOut = () =>
-    Alert.alert("¿Cerrar sesión en este teléfono?", "Para volver a entrar vas a necesitar otro código de tu Pi.", [
+    Alert.alert("¿Cerrar sesión en este teléfono?", "Para volver a entrar vas a tener que conectarlo de nuevo.", [
       { text: "Cancelar", style: "cancel" },
       {
         text: "Cerrar sesión",
@@ -117,7 +117,9 @@ export function SettingsScreen() {
       )}
       <View style={{ height: 1, backgroundColor: theme.line, marginVertical: 8 }} />
       <Text style={{ color: theme.dim, fontSize: 15 }}>
-        {account?.name} en {account?.origin.replace(/^https?:\/\//, "")}
+        {account?.kind === "radius"
+          ? `${account.name}, por Radius`
+          : `${account?.name} en ${account?.origin.replace(/^https?:\/\//, "")}`}
       </Text>
       <Button danger label="Cerrar sesión" busy={busy === "leave"} onPress={signOut} />
     </ScrollView>

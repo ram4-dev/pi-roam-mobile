@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { isDark, openScript, readMessage, shownAt, startScript, staysIn } from "./page.ts";
 
 it("reads the page's messages and nothing else", () => {
-  assert.deepEqual(readMessage('{"type":"path","path":"/w/a/b"}'), { type: "path", path: "/w/a/b" });
+  assert.deepEqual(readMessage('{"type":"path","path":"/w/a/b"}'), { type: "path", path: "/w/a/b", start: false });
   assert.deepEqual(readMessage('{"type":"canvas","color":"rgb(27, 27, 27)"}'), { type: "canvas", color: "rgb(27, 27, 27)" });
   for (const data of ["", "null", "{}", '{"type":"canvas","color":"url(x)"}', '{"type":"path"}'])
     assert.equal(readMessage(data), undefined, data);
@@ -24,8 +24,37 @@ it("keeps the page at the Pi", () => {
 it("writes scripts that parse, whatever the values hold", () => {
   for (const value of ["a", '"); alert(1); ("', "</script>"]) {
     new Function(startScript("https://pi.example", value));
+    new Function(startScript("https://pi.example", undefined));
     new Function(openScript(value));
   }
   assert.equal(isDark("rgb(27, 27, 27)"), true);
   assert.equal(isDark("rgb(250, 250, 248)"), false);
+});
+
+it("signs in through Radius once and goes where it was going", () => {
+  const visit = (path: string, search: string, local: Map<string, string>, session: Map<string, string>) => {
+    let to: string | undefined;
+    const storage = (map: Map<string, string>) => ({
+      getItem: (key: string) => map.get(key) ?? null,
+      setItem: (key: string, value: string) => void map.set(key, value),
+      removeItem: (key: string) => void map.delete(key),
+    });
+    const location = { origin: "https://pi.example", pathname: path, search, replace: (url: string) => void (to = url) };
+    try {
+      new Function("location", "localStorage", "sessionStorage", "window", startScript("https://pi.example", undefined))(
+        location, storage(local), storage(session), { ReactNativeWebView: { postMessage: () => {} } },
+      );
+    } catch {
+      // Past the sign-in the script needs a browser.
+      return to ?? "stays";
+    }
+    return to ?? "stays";
+  };
+  const local = new Map<string, string>();
+  const session = new Map<string, string>();
+  assert.equal(visit("/", "?app=pi.coding.app", local, session), "/_pi-roam/sign-in/radius/");
+  assert.equal(visit("/_pi-roam/sign-in/radius/", "", local, session), "stays");
+  local.set("pi.sign-in", "t");
+  assert.equal(visit("/", "", local, session), "/?app=pi.coding.app");
+  assert.equal(visit("/", "?app=pi.coding.app", local, session), "stays");
 });

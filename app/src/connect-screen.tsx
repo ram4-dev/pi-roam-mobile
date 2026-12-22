@@ -1,10 +1,12 @@
-// Signing in: the QR (or the link) of Pi's "Sign in another device".
+// Signing in: through Radius, from any network; or with the QR (or the link) of Pi's "Sign in another device", at the
+// Pi's own address.
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useRef, useState } from "react";
 import { KeyboardAvoidingView, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAccount } from "./account";
 import { signIn } from "./api";
+import { RadiusSignIn } from "./radius-sign-in";
 import { useTheme } from "./theme";
 import { Button, Notice } from "./ui";
 
@@ -67,9 +69,15 @@ export function ConnectScreen() {
             Conectá tu Pi
           </Text>
           <Text style={{ color: theme.dim, fontSize: 17, lineHeight: 25 }}>
-            En tu Pi abrí Tu configuración → Inicios de sesión y seguridad → Iniciar sesión en otro dispositivo, y escaneá el código.
+            Con Radius entrás desde cualquier red, con la misma cuenta que usa tu Pi.
           </Text>
-          <Button label="Escanear código" onPress={() => void scan()} busy={busy} />
+          <RadiusSignIn disabled={busy} />
+          <View style={{ height: 1, backgroundColor: theme.line }} />
+          <Text style={{ color: theme.dim, fontSize: 16, lineHeight: 23 }}>
+            Con Tailscale nadie en el medio puede ver lo que pasa. En tu Pi abrí Tu configuración → Inicios de sesión y
+            seguridad → Iniciar sesión en otro dispositivo.
+          </Text>
+          <Button plain label="Escanear código" onPress={() => void scan()} busy={busy} />
           <TextInput
             accessibilityLabel="Enlace de inicio de sesión"
             placeholder="O pegá el enlace"

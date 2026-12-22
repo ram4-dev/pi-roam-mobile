@@ -1,22 +1,29 @@
 // The Pi's API for this app (the ram4.mobile plugin) and the sign-in it takes.
+import { ApiError } from "./errors";
 import { parseLink } from "./link";
+import type { PageLine } from "./page-line";
 
-export type Account = { readonly origin: string; readonly token: string; readonly name: string };
+/** A Pi reached at its own address, with the sign-in a device link gave this phone. */
+export type DirectAccount = {
+  readonly kind?: "direct";
+  readonly origin: string;
+  readonly token: string;
+  readonly name: string;
+};
+/** A Pi reached through Radius: which one; the credential is kept apart, as it changes. */
+export type RadiusAccount = {
+  readonly kind: "radius";
+  readonly server: string;
+  readonly organization: string;
+  readonly name: string;
+};
+export type Account = DirectAccount | RadiusAccount;
 export type DeviceSettings = {
   readonly answers: boolean;
   readonly failures: boolean;
   readonly preview: boolean;
   readonly quietWhileActive: boolean;
 };
-
-/** A request the Pi refused, or that got no answer (`status` 0), in the reader's words. */
-export class ApiError extends Error {
-  readonly status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
 
 const TIMEOUT_MS = 20_000;
 
@@ -27,7 +34,7 @@ async function request(url: string, init: RequestInit): Promise<unknown> {
     // No cookies: the bearer token is the whole sign-in.
     const response = await fetch(url, { ...init, credentials: "omit", signal: cut.signal });
     const value: unknown = await response.json().catch(() => undefined);
-    if (response.ok && value !== undefined) return value;
+    if (response.ok) return value;
     throw new ApiError(response.status, words(response.status, value));
   } catch (error) {
     if (error instanceof ApiError) throw error;
@@ -46,7 +53,7 @@ function words(status: number, value: unknown): string {
 }
 
 /** Trades a one-time link for this phone's own sign-in. */
-export async function signIn(text: string): Promise<Account> {
+export async function signIn(text: string): Promise<DirectAccount> {
   const { origin, path, secret } = parseLink(text);
   const answer = (await request(origin + path, {
     method: "POST",
@@ -58,30 +65,46 @@ export async function signIn(text: string): Promise<Account> {
     throw error;
   })) as { token?: string };
   if (answer.token === undefined) throw new ApiError(403, "Tu Pi no inició la sesión. Generá otro enlace.");
-  const { name } = await new Api({ origin, token: answer.token }).me();
+  const { name } = await new DirectApi({ origin, token: answer.token }).me();
   return { origin, token: answer.token, name };
 }
 
-export class Api {
-  readonly #base: string;
+/** What the app asks the Pi, however it is reached. */
+export abstract class Api {
+  protected abstract ask(method: string, path: string, body?: unknown): Promise<unknown>;
+  readonly #own = (method: string, path: string, body?: unknown) => this.ask(method, `/x/ram4.mobile/v1/${path}`, body);
+  me = () => this.#own("GET", "me") as Promise<{ readonly name: string }>;
+  register = (device: DeviceSettings & { token: string; platform: string }) => this.#own("PUT", "device", device);
+  unregister = () => this.#own("DELETE", "device");
+  test = () => this.#own("POST", "device/test");
+  signOut = () => this.ask("POST", "/_pi-roam/sign-out");
+}
+
+export class DirectApi extends Api {
   readonly #origin: string;
   readonly #headers: Record<string, string>;
-  constructor({ origin, token }: Pick<Account, "origin" | "token">) {
+  constructor({ origin, token }: Pick<DirectAccount, "origin" | "token">) {
+    super();
     this.#origin = origin;
-    this.#base = `${origin}/x/ram4.mobile/v1/`;
     this.#headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
   }
-  #call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  protected ask(method: string, path: string, body?: unknown): Promise<unknown> {
     const init = { method, headers: this.#headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
-    return request(this.#base + path, init) as Promise<T>;
+    return request(this.#origin + path, init);
   }
-  me = () => this.#call<{ name: string }>("GET", "me");
-  register = (device: DeviceSettings & { token: string; platform: string }) => this.#call("PUT", "device", device);
-  unregister = () => this.#call("DELETE", "device");
-  test = () => this.#call("POST", "device/test");
-  signOut = () =>
-    request(`${this.#origin}/_pi-roam/sign-out`, { method: "POST", headers: this.#headers }).catch((error: unknown) => {
-      // An answer without a body is a sign-out done.
-      if (!(error instanceof ApiError && error.status >= 200 && error.status < 300)) throw error;
-    });
+}
+
+/** The API through the Pi's own page (`PageLine`). An ended sign-in is the page's to make again, never this phone's end. */
+export class PageApi extends Api {
+  readonly #line: PageLine;
+  constructor(line: PageLine) {
+    super();
+    this.#line = line;
+  }
+  protected async ask(method: string, path: string, body?: unknown): Promise<unknown> {
+    const { status, value } = await this.#line.ask(method, path, body);
+    if (status >= 200 && status < 300) return value;
+    if (status === 401) throw new ApiError(0, "Tu Pi pidió entrar de nuevo. Probá otra vez.");
+    throw new ApiError(status, status === 0 ? "No se pudo conectar con tu Pi." : words(status, value));
+  }
 }
