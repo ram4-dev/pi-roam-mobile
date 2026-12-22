@@ -5,9 +5,11 @@ import * as Notifications from "expo-notifications";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AccountProvider, useAccount } from "./account";
 import { ConnectScreen } from "./connect-screen";
+import { keepRegistered } from "./keep-registered";
 import { PiScreen } from "./pi-screen";
 import { applySettings, openedBy, readSettings } from "./push";
 import { SettingsScreen } from "./settings-screen";
@@ -49,7 +51,22 @@ function Navigation() {
 
   // The Expo token may have changed since the last start, so it is registered again at each.
   useEffect(() => {
-    if (account) readSettings().then((settings) => applySettings(api, settings, true)).catch(() => {});
+    if (!account) return;
+    // The system's question comes once; a "no" is asked again only from the settings.
+    let ask = true;
+    const registering = keepRegistered(async () => {
+      const first = ask;
+      ask = false;
+      return applySettings(api, await readSettings(), first);
+    });
+    const listening = AppState.addEventListener("change", (state) => {
+      if (state === "active") registering.front();
+    });
+    if (AppState.currentState === "active") registering.front();
+    return () => {
+      listening.remove();
+      registering.stop();
+    };
   }, [account, api]);
 
   // A tap opens its session, also one that started the app: once signed in and drawn.
