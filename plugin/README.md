@@ -9,6 +9,8 @@ when an agent answers or fails.
   read marks and new sessions. Every request carries a sign-in's bearer token and acts as that person, so Pi's roles
   decide what they see and do.
 - **Notifications** through Expo's push service: one as a session gets a new final answer, one as a run fails.
+  Each says whether the agent finished, failed or needs the person, the project or captain and the session, and what it
+  asks or answers.
 - **Quiet while you are at the computer**: Pi's page tells the server when you use it; a phone that asks for it gets
   nothing for the minute after. Using Pi on a phone doesn't count.
 
@@ -25,9 +27,12 @@ Agents get no tools from it.
 
 - A phone is notified only of sessions its person may read, checked at each send.
 - A phone belongs to the sign-in it registered with: ending that sign-in in Pi ends its notifications.
-- A notification says only "Un agente respondió" or that one failed: neither the session's name nor its words leave the
-  Pi. With the session's id, which opens nothing without access to it, that is all Expo and Google or Apple get. The
-  phone's owner may turn on the name and the answer's first words.
+- What a notification says is sealed for the phone with a key only that phone has (`seal.ts`); Expo, Google and whoever
+  publishes the app see that something happened, not what or where. A phone without a key (an app before 0.5, an iPhone
+  for now), or with the details off, hears only "Un agente respondió" or that one stopped, with the session's id, which
+  opens nothing without access to it.
+- Its words are the answer's own, chosen by rules (`digest.ts`); no model reads them.
+- A captain's crew is not notified of when the captain asked: the captain tells its person.
 - A phone that is off gets what happened in the last 12 hours; older notifications are dropped on the way.
 - Answers that arrive while the Pi is off or restarting are not notified.
 - Through Radius the app signs in with the person's Radius account; at the Pi's own address, with a device link, which

@@ -9,7 +9,7 @@ Cliente nativo de Pi Roam para iOS y Android, con notificaciones push. Son dos p
 
 ```text
  teléfono ──https + token──▶ tu Pi (plugin ram4.mobile)
-     ▲                            │ un agente respondió o falló
+     ▲                            │ terminó, falló o te necesita (cifrado)
      └── Apple / Google ◀── Expo ◀┘
 ```
 
@@ -87,6 +87,7 @@ APK para instalar.
 
 **iOS:** hace falta una cuenta paga de Apple Developer; EAS crea la clave de APNs. Registrá el teléfono con
 `npx eas-cli device:create` y compilá con `npx eas-cli build -p ios --profile preview`. No necesitás Xcode.
+Todavía no se probó en un iPhone, y los avisos ahí no traen detalle: falta la extensión que los descifra.
 
 ## 4. Entrar
 

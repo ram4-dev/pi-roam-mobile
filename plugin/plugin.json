@@ -3,7 +3,7 @@
 	"name": "ram4.mobile",
 	"version": "0.5.0",
 	"title": "Mobile",
-	"description": "Lets the Pi Roam app for iOS and Android read and write sessions, and pushes a notification when an agent answers or fails.",
+	"description": "Lets the Pi Roam app for iOS and Android read and write sessions, and pushes a notification, sealed for the phone, when an agent finishes, fails or needs you.",
 	"icon": "chat_bubble",
 	"requires": ["pi.preferences", "pi.sessions", "pi.sign-in"]
 }

@@ -23,6 +23,13 @@
       "environment": "preview",
       "autoIncrement": true
     },
+    "simulator": {
+      "distribution": "internal",
+      "environment": "preview",
+      "ios": {
+        "simulator": true
+      }
+    },
     "production": {
       "autoIncrement": true,
       "environment": "production"
