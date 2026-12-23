@@ -101,7 +101,10 @@ npm install --ignore-scripts
 npm run check && npm test     # el plugin, contra un Pi real temporal y un Expo simulado
 npm run demo                  # un Pi descartable con un modelo simulado, para probar la app
 cd app && npm run check && npm test
+npm run test:seal             # Seal.kt abre lo que cifra plugin/seal.ts; pide java y kotlinc
 ```
+
+GitHub Actions corre todo esto, menos `demo`, en cada PR y en `main`.
 
 Para usar `demo` desde un emulador, compilá el perfil `development` (permite http, solo para localhost), corré el
 `adb reverse` que imprime y arrancá `npm start` en `app/`.
