@@ -520,6 +520,8 @@ describe("after a restart", () => {
 				[failing, "Un agente se detuvo por un error"],
 			].sort(),
 		);
+		// Until the Pi noted that they went: a stop just before it may send them twice, as decided.
+		await pause(500);
 		await start("with");
 		await pause(1_500);
 		assert.equal(taken.length, 2, "nothing new: nothing told");
