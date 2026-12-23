@@ -34,11 +34,28 @@ Agents get no tools from it.
 - Its words are the answer's own, chosen by rules (`digest.ts`); no model reads them.
 - A captain's crew is not notified of when the captain asked: the captain tells its person.
 - A phone that is off gets what happened in the last 12 hours; older notifications are dropped on the way.
-- Answers that arrive while the Pi is off or restarting are not notified.
+- A send that Expo did not take (no network, 408, 425, 429, 5xx, or a phone over its rate) is tried again after 30
+  seconds, then twice as long each time, up to every 30 minutes, and never before a `Retry-After` it gave. It ends 12
+  hours after what it tells of. What Expo refuses for good is not tried again.
+- Each try starts over: the phone still registered, its sign-in, its person's access to the session, what the phone asks
+  for and the quiet at a computer, all as they are then. The words are read again too, so a late notification says the
+  session's newest answer; a failure the session has moved on from is dropped.
+- When a connection breaks after the message left, Expo may have taken it. It is sent again, three times in all at
+  most: a notification may come twice rather than not at all. The same goes for one under way as the Pi stops.
+- What happened while the Pi or the plugin was off is told at the next start, up to 12 hours back. The plugin's first
+  start, or the first of a version that does this, tells nothing from before it.
+- More than three late notifications for one phone at once (after a start, or once Expo is back) come as a single one:
+  "Hubo novedades en varias sesiones". It opens the app, not a session.
+- For this the Pi keeps, per session, the times of the last answer and failure seen, and per notification to send, the
+  session's and conversation's ids, whether it answered or failed and why (a code), when, and the tokens of the phones
+  left. No name, no text.
+- The trial notification is sent once and answers with the error.
 - Through Radius the app signs in with the person's Radius account; at the Pi's own address, with a device link, which
   needs a host name in **Public address**.
 
 ## Configuration
 
 - `EXPO_ACCESS_TOKEN`: needed only if the app's Expo project has "Enhanced Security for Push Notifications" on.
-- `PI_MOBILE_PUSH_DELAY_MS`: how long an answer waits before it notifies (5000).
+- `PI_MOBILE_PUSH_DELAY_MS`: how long an answer waits before it notifies (5000). After a start nothing is sent for five
+  times that, so that whoever is at a computer is known to be.
+- `PI_MOBILE_PUSH_RETRY_MS`: how long the first retry waits (30000).

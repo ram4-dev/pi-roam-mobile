@@ -34,6 +34,23 @@ const REASONS: Readonly<Record<string, string>> = {
 	turn_limit: "Llegó al límite de pasos.",
 };
 
+/** What a push of now carries whatever it says. */
+const pushTo = (device: Pick<KnownDevice, "token">, at: number) =>
+	({
+		to: device.token,
+		priority: "high",
+		// What is left of its half day: some of it may have gone before this send.
+		ttl: Math.max(0, Math.min(TTL_S, Math.floor(TTL_S - (Date.now() - at) / 1000))),
+	}) as const;
+
+/** Groups notifications on `device`, and tells no one else what they share. */
+const groupOf = (device: Pick<KnownDevice, "token">, shared: string) =>
+	createHash("sha256").update(`${device.token} ${shared}`).digest("base64url").slice(0, 22);
+
+/** A notification anyone on its way may read. */
+const open = (body: string, group: string) =>
+	({ title: "Pi", body, sound: "default", channelId: CHANNEL, tag: group, threadId: group }) as const;
+
 /** The session as a title: the captain alone for its own; what holds it, then its name, for another. */
 export function titleOf(session: string, place: Place): string {
 	switch (place.kind) {
@@ -57,26 +74,29 @@ export function saysOf(happened: Happened): { readonly state: string; readonly t
 }
 
 export function messageOf(
-	news: { readonly session: SessionId; readonly name: string; readonly place: Place; readonly happened: Happened },
+	news: {
+		readonly session: SessionId;
+		readonly name: string;
+		readonly place: Place;
+		readonly happened: Happened;
+		readonly at: number;
+	},
 	device: KnownDevice,
 ): PushMessage {
-	// Groups a session's notifications on the phone, and tells no one else which they are.
-	const group = createHash("sha256").update(`${device.token} ${news.session}`).digest("base64url").slice(0, 22);
-	const common = { to: device.token, priority: "high", ttl: TTL_S } as const;
+	const group = groupOf(device, news.session);
 	if (!device.preview || device.key === null) {
-		return {
-			...common,
-			title: "Pi",
-			body: news.happened.kind === "answer" ? "Un agente respondió" : "Un agente se detuvo por un error",
-			data: { session: news.session },
-			sound: "default",
-			channelId: CHANNEL,
-			tag: group,
-			threadId: group,
-		};
+		const body = news.happened.kind === "answer" ? "Un agente respondió" : "Un agente se detuvo por un error";
+		return { ...pushTo(device, news.at), ...open(body, group), data: { session: news.session } };
 	}
 	const { state, text } = saysOf(news.happened);
 	const shown = { title: titleOf(news.name, news.place), state, text, session: news.session, group };
 	// No words of its own: the app shows what it opens, and Android nothing before.
-	return { ...common, data: { sealed: seal(JSON.stringify(shown), device.key) } };
+	return { ...pushTo(device, news.at), data: { sealed: seal(JSON.stringify(shown), device.key) } };
 }
+
+/** One notification in place of many that waited: it names no session and no number, so it needs no seal. */
+export const severalOf = (device: Pick<KnownDevice, "token">, at: number): PushMessage => ({
+	...pushTo(device, at),
+	...open("Hubo novedades en varias sesiones", groupOf(device, "")),
+	data: {},
+});
