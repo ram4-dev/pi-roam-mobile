@@ -5,11 +5,11 @@ import {
 	and,
 	arr,
 	BACKGROUND_CONTEXT,
-	eq,
 	int,
 	json,
 	lt,
 	nul,
+	obj,
 	opt,
 	query,
 	type SelectionRow,
@@ -39,15 +39,22 @@ export type News = {
 	readonly at: number;
 };
 
+/** A phone a send failed for. */
+export type Left = {
+	readonly token: string;
+	readonly due: number;
+	/** The sends that Expo may have taken. */
+	readonly unsure: number;
+};
+
 /** News still to send. */
 export type Waiting = News & {
-	/** The phones a send failed for, by token; `null` before the first send: whichever want it then. */
-	readonly phones: string[] | null;
+	/** The phones a send failed for; `null` before the first send: whichever want it then. */
+	readonly phones: Left[] | null;
+	/** When the first of them is due. */
 	readonly due: number;
 	/** The sends that failed. */
 	readonly attempts: number;
-	/** Those of them that Expo may have taken. */
-	readonly unsure: number;
 };
 
 const SeenTable = mobilePlugin.table("news-seen", {
@@ -64,10 +71,9 @@ const WaitingTable = mobilePlugin.table("news-waiting", {
 		conversation: str<ConversationKey>(),
 		reason: opt(str()),
 		at: int(),
-		phones: json(union([arr(str()), nul()]), { version: 1 }),
+		phones: json(union([arr(obj({ token: str(), due: int(), unsure: int() })), nul()]), { version: 1 }),
 		due: int(),
 		attempts: int(),
-		unsure: int(),
 	},
 	key: ["session", "kind"],
 });
@@ -91,9 +97,6 @@ export function keepNews(self: StoreSelf) {
 		/** What was seen before `now`; the first time ever, `now` is kept as where news starts. */
 		load: (now: number) =>
 			self.tx(async (tx) => {
-				// `newsOf` finds nothing in a session this old, seen or not.
-				const old = now - TTL_MS;
-				tx.deleteWhere(seenRows, (row) => and(lt(row.answeredAt, old), lt(row.failedAt, old)));
 				const since = (await tx.get(sinceRows, { id: "since" }))?.at ?? now;
 				tx.put(sinceRows, { id: "since", at: since });
 				const { items } = await tx.page(
@@ -101,6 +104,9 @@ export function keepNews(self: StoreSelf) {
 					query(SeenTable).orderBy((row) => row.session, "asc"),
 					ROWS_MAX,
 				);
+				// `newsOf` finds nothing in a session this old, seen or not.
+				const old = now - TTL_MS;
+				tx.deleteWhere(seenRows, (row) => and(lt(row.answeredAt, old), lt(row.failedAt, old)));
 				return { since, seen: new Map(items.map((row) => [row.session, row])) };
 			}, BACKGROUND_CONTEXT),
 		waiting: () =>
@@ -123,8 +129,9 @@ export function keepNews(self: StoreSelf) {
 		/** Ends `done` and puts `again` off, but for those that newer news of the session replaced meanwhile. */
 		settle: (done: readonly Waiting[], again: readonly Waiting[]) =>
 			self.tx(async (tx) => {
+				// By key: a store refuses to read a table after a `deleteWhere` in the same transaction.
 				for (const { session, kind, at } of done)
-					tx.deleteWhere(waitingRows, (row) => and(eq(row.session, session), eq(row.kind, kind), eq(row.at, at)));
+					if ((await tx.get(waitingRows, { session, kind }))?.at === at) tx.delete(waitingRows, { session, kind });
 				for (const news of again)
 					if ((await tx.get(waitingRows, { session: news.session, kind: news.kind }))?.at === news.at)
 						tx.put(waitingRows, news);

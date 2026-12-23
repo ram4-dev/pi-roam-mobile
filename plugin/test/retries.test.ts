@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	callerKeyOf,
 	BACKGROUND_CONTEXT as context,
 	type SessionId,
 	sessionOf,
@@ -16,19 +17,21 @@ import {
 	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
-import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { makeWorkspace, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
+import { AgentKind, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { MySignIns } from "@earendil-works/pi-roam/v1/sign-in";
 import {
 	ids,
 	owner as machineOwner,
 	type PagePerson,
 	person,
+	ROOT_CONVERSATION,
 	TEST_MODEL_PROVIDER,
 	type TestServer,
 	testModelProvider,
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
+import { Activity } from "../own.ts";
 
 const REPOSITORY = fileURLToPath(new URL("../../", import.meta.url));
 const TOKEN = "ExponentPushToken[phone-1]";
@@ -138,11 +141,13 @@ async function pi(): Promise<void> {
 }
 
 afterEach(async () => {
+	const errors = (t?.errors ?? []).filter((error) => JSON.stringify(error).includes("routine_failed"));
 	await t?.close(context);
 	t = undefined as unknown as TestServer;
 	for (const root of [...roots, installed]) await rm(root, { recursive: true, force: true });
 	expo.closeAllConnections();
 	await new Promise((done) => expo.close(done));
+	assert.deepEqual(errors, [], "no routine failed");
 });
 
 /** Signs a phone in as `who`, as the app does. */
@@ -185,6 +190,38 @@ async function ask(to: SessionId = session, came: "answer" | "failure" = "answer
 		});
 	}, context);
 }
+
+/** Gives a session whose runs fail a model that answers, and has it answer. */
+async function recover(failed: SessionId): Promise<void> {
+	await t.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const workspace = await things.pi({}, ctx);
+		const provider = await testModelProvider(t, { workspace, by: owner, script: ["Ya está."] }, context);
+		const callerKey = callerKeyOf({ kind: "person", person: owner.person });
+		const access = await ctx.get(SessionAccess, { session: failed, callerKey });
+		const thing = access.answer.value?.agentThing;
+		assert.ok(thing);
+		const client = await t.client(owner, context);
+		await client.root(async (own) => {
+			const agent = await own.get(AgentKind.contract, { workspace: failed, thing });
+			const may = withTicks(agent, "configure");
+			assert.ok(may);
+			const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+			await may.setModel({ conversation: ROOT_CONVERSATION, model }, own);
+		}, context);
+	}, context);
+	await ask(failed);
+}
+
+const told = () => taken.map(({ body, data }) => [data.session, body]);
+const ANSWERED = "Un agente respondió";
+const FAILED = "Un agente se detuvo por un error";
+/** Expo asks for `seconds` of rest. */
+const holdFor =
+	(seconds: number): Answer =>
+	(_sent, response) => {
+		response.writeHead(429, { "retry-after": String(seconds) }).end("slow down");
+	};
 
 describe("a notification Expo did not take", () => {
 	it("is sent again until it does, with what is left of its 12 hours", async () => {
@@ -248,14 +285,134 @@ describe("a notification Expo did not take", () => {
 		);
 	});
 
-	it("stops after three sends Expo may have taken", async () => {
+	it("is sent three times at most when Expo may have taken it, the last one much later", async () => {
 		await pi();
+		await (await phone(owner))("PUT", "device", DEVICE);
+		// In place of 30 seconds: 2 minutes are 200 ms, an hour is 6 s.
+		process.env.PI_MOBILE_PUSH_RETRY_MS = "50";
+		const at: number[] = [];
+		answer = (_sent, response) => {
+			at.push(Date.now());
+			response.destroy();
+		};
+		await ask();
+		await requested(3);
+		await pause(8_000);
+		assert.equal(at.length, 3);
+		assert.ok(at[1]! - at[0]! >= 190 && at[1]! - at[0]! < 3_000, `${at[1]! - at[0]!}`);
+		assert.ok(at[2]! - at[1]! >= 5_900, `${at[2]! - at[1]!}`);
+	});
+
+	it("does not wait for its hour once Expo takes another", async () => {
+		await pi();
+		const [other] = (await make(1)) as [SessionId];
 		await (await phone(owner))("PUT", "device", DEVICE);
 		answer = (_sent, response) => response.destroy();
 		await ask();
+		await requested(2);
+		answer = ok;
+		const since = Date.now();
+		await ask(other);
+		await eventually("both", () => (taken.length >= 2 ? true : undefined));
+		assert.ok(Date.now() - since < 15_000, "36 s was its turn");
+		assert.deepEqual(
+			told().sort(),
+			[
+				[session, ANSWERED],
+				[other, ANSWERED],
+			].sort(),
+		);
+	});
+
+	it("that surely did not leave does not wait for another phone's doubt", async () => {
+		await pi();
+		const ann = await person(t, { name: "Ann", in: [session as never], role: "viewer" }, context);
+		await (await phone(owner))("PUT", "device", DEVICE);
+		await (await phone(ann))("PUT", "device", { ...DEVICE, token: ANN });
+		answer = (sent, response) => {
+			if (requests.length > 1) return ok(sent, response);
+			const slow = { status: "error", message: "slow down", details: { error: "MessageRateExceeded" } };
+			response.end(JSON.stringify({ data: sent.map(({ to }) => (to === ANN ? slow : null)) }));
+		};
+		await ask();
 		await requested(3);
-		await pause(3_000);
-		assert.equal(requests.length, 3);
+		assert.deepEqual(
+			requests.slice(1).map((sent) => sent.map(({ to }) => to)),
+			[[ANN], [TOKEN]],
+		);
+	});
+
+	for (const [how, leave] of Object.entries({
+		"the phone signed out": (api: Awaited<ReturnType<typeof phone>>) => api("DELETE", "device"),
+		"the person is at a computer": async () =>
+			(await t.client(owner, context)).root(async (ctx) => (await ctx.get(Activity, {})).active(ctx), context),
+	}))
+		it(`leaves the Pi running when Expo answered null and ${how}`, async () => {
+			await pi();
+			const api = await phone(owner);
+			await api("PUT", "device", DEVICE);
+			answer = (_sent, response) => response.end("null");
+			await ask();
+			await requested(1);
+			await leave(api);
+			await pause(2_500);
+			assert.equal(requests.length, 1);
+			assert.equal(await api("GET", "me"), 200);
+			// And still notifying.
+			answer = ok;
+			await api("PUT", "device", { ...DEVICE, quietWhileActive: false });
+			await ask();
+			await eventually("a notification", () => taken[0]);
+		});
+
+	it("a setting that is no number leaves it with the usual waits", async () => {
+		process.env.PI_MOBILE_PUSH_RETRY_MS = "soon";
+		await pi();
+		const api = await phone(owner);
+		await api("PUT", "device", DEVICE);
+		answer = down;
+		await ask();
+		await requested(1);
+		await pause(1_500);
+		assert.equal(requests.length, 1);
+		assert.equal(await api("GET", "me"), 200);
+	});
+
+	it("comes with the others that waited as one", async () => {
+		await pi();
+		const many = await make(6);
+		await (await phone(owner))("PUT", "device", DEVICE);
+		answer = holdFor(12);
+		await ask();
+		await requested(1);
+		for (const each of many) await ask(each);
+		assert.equal(requests.length, 1, "all while Expo rests");
+		answer = ok;
+		await eventually("a notification", () => taken[0]);
+		await pause(1_500);
+		assert.deepEqual(told(), [[undefined, "Hubo novedades en varias sesiones"]]);
+	});
+
+	it("is dropped when it is a failure its session moved on from", async () => {
+		await pi();
+		const [failing] = (await make(1, "none")) as [SessionId];
+		await (await phone(owner))("PUT", "device", DEVICE);
+		answer = holdFor(8);
+		await ask();
+		await requested(1);
+		await ask(failing, "failure");
+		await recover(failing);
+		assert.equal(requests.length, 1, "all while Expo rests");
+		answer = ok;
+		await eventually("both", () => (taken.length >= 2 ? true : undefined));
+		await pause(1_000);
+		assert.deepEqual(
+			told().sort(),
+			[
+				[session, ANSWERED],
+				[failing, ANSWERED],
+			].sort(),
+		);
 	});
 
 	const lost: Record<string, (api: Awaited<ReturnType<typeof phone>>, ann: PagePerson) => Promise<unknown>> = {
@@ -308,7 +465,45 @@ it("a trial notification says at once that it failed, and is not sent again", as
 	assert.equal(requests.length, 1);
 });
 
+it("a failure of now is told even if the session goes on at once", async () => {
+	process.env.PI_MOBILE_PUSH_DELAY_MS = "1500";
+	await pi();
+	const [failing] = (await make(1, "none")) as [SessionId];
+	await (await phone(owner))("PUT", "device", DEVICE);
+	await ask(failing, "failure");
+	// The plugin hears of the failure a moment after the row.
+	await pause(300);
+	await recover(failing);
+	assert.equal(requests.length, 0);
+	await eventually("both", () => (taken.length >= 2 ? true : undefined));
+	assert.deepEqual(
+		told().sort(),
+		[
+			[failing, ANSWERED],
+			[failing, FAILED],
+		].sort(),
+	);
+});
+
 describe("after a restart", () => {
+	it("a failure its session moved on from is not told", async () => {
+		await pi();
+		const [failing] = (await make(1, "none")) as [SessionId];
+		await (await phone(owner))("PUT", "device", DEVICE);
+		process.env.PI_MOBILE_PUSH_DELAY_MS = "4000";
+		await start("with");
+		await ask(failing, "failure");
+		await pause(300);
+		await recover(failing);
+		await pause(500);
+		process.env.PI_MOBILE_PUSH_DELAY_MS = "50";
+		assert.equal(requests.length, 0);
+		await start("with");
+		await eventually("a notification", () => taken[0]);
+		await pause(1_500);
+		assert.deepEqual(told(), [[failing, ANSWERED]]);
+	});
+
 	it("what happened while the plugin was off is told once", async () => {
 		await pi();
 		await (await phone(owner))("PUT", "device", DEVICE);

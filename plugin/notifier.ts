@@ -32,7 +32,7 @@ import { Devices, type KnownDevice } from "./devices.ts";
 import { digestOf } from "./digest.ts";
 import { type PushMessage, readReceipts, type Sent, sendPushes } from "./expo.ts";
 import { CHANNEL, type Happened, messageOf, type Place, severalOf, TTL_S } from "./message.ts";
-import { keepNews, newsOf, type Seen, seenOf, TTL_MS, type Waiting } from "./news.ts";
+import { keepNews, type Left, newsOf, type Seen, seenOf, TTL_MS, type Waiting } from "./news.ts";
 import { ACTIVE_EVERY_MS } from "./own.ts";
 import { mobilePlugin } from "./plugin.ts";
 import { RecentSessions } from "./selection.ts";
@@ -49,21 +49,30 @@ export const Notifier = mobilePlugin.local("notifier", {
 	},
 });
 
+/** The environment's `name` in milliseconds; `otherwise` when it holds no such number. */
+const msIn = (name: string, otherwise: number): number => {
+	const ms = Number(process.env[name] ?? otherwise);
+	return Number.isFinite(ms) && ms >= 0 ? ms : otherwise;
+};
+
 /** How long Expo takes to have a receipt. */
 const RECEIPT_MS = 15 * 60_000;
 /** How long after their last touch a person counts as at their computer: a few of the page's reports. */
 const ACTIVE_MS = 3 * ACTIVE_EVERY_MS;
 /** How long an answer waits before it notifies, so a person at the computer is known to be. */
-const delay = () => Number(process.env.PI_MOBILE_PUSH_DELAY_MS ?? 5_000);
+const delay = () => msIn("PI_MOBILE_PUSH_DELAY_MS", 5_000);
 
 /** How many of those waits pass after a start before anything is sent: more than `ACTIVE_EVERY_MS` in all. */
 const START_DELAYS = 5;
 /** How long the first try after a failed one waits; each next one, twice as long. */
-const retryMs = () => Number(process.env.PI_MOBILE_PUSH_RETRY_MS ?? 30_000);
+const retryMs = () => msIn("PI_MOBILE_PUSH_RETRY_MS", 30_000);
 const RETRY_MAX_MS = 30 * 60_000;
 const backoff = (failures: number) => Math.min(retryMs() * 2 ** failures, RETRY_MAX_MS);
-/** How many sends Expo may have taken, without saying so, before no other is made: each may have arrived. */
-const UNSURE_MAX = 3;
+/**
+ * How long a send that Expo may have taken waits before each next one, in first retries' waits: 2 minutes, then an
+ * hour. Each may have arrived, so there are no more; far apart, the last one outlives an outage.
+ */
+const UNSURE_WAITS = [4, 120] as const;
 /** The most overdue notifications a phone gets one by one; more come as one. */
 const LATE_MAX = 3;
 /** What reading one session for its notification may take: one that doesn't answer keeps the others waiting. */
@@ -72,6 +81,12 @@ const READ_MS = 20_000;
 const READ_AT_ONCE = 4;
 /** The longest a timer waits. */
 const TIMER_MAX_MS = 2 ** 31 - 1;
+/** The least between two looks at what is due, whatever the times say: the loop never runs without a pause. */
+const PAUSE_MS = 100;
+
+/** How long to rest until `at`; a time that is none waits a minute. */
+export const restMs = (at: number, now: number): number =>
+	Number.isNaN(at) ? 60_000 : Math.min(Math.max(PAUSE_MS, at - now), TIMER_MAX_MS);
 
 /** A session's name, and where it is as `person` sees it: under a captain, in a project, or neither. */
 async function placeOf(
@@ -127,6 +142,8 @@ export function serveNotifier(host: FacetHost<PiRoamPrincipal>): void {
 		const startedAt = Date.now();
 		/** What was seen of each session, read from the store once. */
 		let known: Awaited<ReturnType<typeof kept.load>> | undefined;
+		/** Whether this run read the sessions: until then, what waited may be out of date. */
+		let listed = false;
 		/** The sessions this run read: what changes in them happens now. */
 		const met = new Set<SessionId>();
 		/** How many rows of the list more were asked after. */
@@ -194,12 +211,12 @@ export function serveNotifier(host: FacetHost<PiRoamPrincipal>): void {
 			});
 
 		/** `news` for each of `all` that wants it now and whose person may read it. */
-		const messagesOf = (news: Waiting, all: readonly KnownDevice[]) =>
+		const messagesOf = (news: Waiting, all: readonly KnownDevice[], now: number) =>
 			root(
 				async (ctx) => {
 					const told: { readonly device: KnownDevice; readonly thing: ThingId }[] = [];
 					for (const device of all) {
-						if (news.phones !== null && !news.phones.includes(device.token)) continue;
+						if (news.phones?.some(({ token, due }) => token === device.token && due <= now) === false) continue;
 						if (!(news.kind === "answer" ? device.answers : device.failures)) continue;
 						if (device.quietWhileActive && Date.now() - (activeAt.get(device.person) ?? 0) < ACTIVE_MS) continue;
 						const callerKey = callerKeyOf({ kind: "person", person: device.person });
@@ -245,13 +262,17 @@ export function serveNotifier(host: FacetHost<PiRoamPrincipal>): void {
 			const now = Date.now();
 			const done: Waiting[] = [];
 			const due: Waiting[] = [];
+			const resting: Waiting[] = [];
+			// It waited for something else than its own moment: a failed send, a start, or Expo being down.
+			const isLate = (news: Waiting) =>
+				news.attempts > 0 || news.at < startedAt || (outage.failures > 0 && news.due < outage.until);
 			for (const news of await kept.waiting()) {
 				if (news.at + TTL_MS <= now) {
 					done.push(news);
 					if (news.attempts > 0) reportError("mobile: a notification was given up after 12 hours", news.kind);
-				} else if (news.due > now) continue;
+				} else if (news.due > now) resting.push(news);
 				// Its session went on since: late, it would show over what came after.
-				else if (news.attempts > 0 && news.kind === "failure" && known?.seen.get(news.session)?.failedAt === 0)
+				else if (isLate(news) && news.kind === "failure" && known?.seen.get(news.session)?.failedAt === 0)
 					done.push(news);
 				else due.push(news);
 			}
@@ -264,10 +285,9 @@ export function serveNotifier(host: FacetHost<PiRoamPrincipal>): void {
 				await Promise.all(
 					due.slice(at, at + READ_AT_ONCE).map(async (news) => {
 						try {
-							for (const { device, message } of await messagesOf(news, all)) {
+							for (const { device, message } of await messagesOf(news, all, now)) {
 								sending.set(message, [news]);
-								if (news.attempts > 0 || news.at < startedAt)
-									late.set(device, [...(late.get(device) ?? []), { message, news }]);
+								if (isLate(news)) late.set(device, [...(late.get(device) ?? []), { message, news }]);
 							}
 						} catch (error) {
 							unread.add(news);
@@ -285,29 +305,53 @@ export function serveNotifier(host: FacetHost<PiRoamPrincipal>): void {
 			}
 
 			const messages = [...sending.keys()];
-			const { errors, failed, down } = await push(messages, stopping);
+			const { errors, failed, taken, down } = await push(messages, stopping);
 			if (stopping.aborted) return;
 			for (const error of errors) reportError("mobile: a notification was refused", error);
 			if (down !== undefined) {
-				const until = Date.now() + Math.max(backoff(outage.failures), down.waitMs);
+				const wait = Math.max(backoff(outage.failures), down.waitMs);
+				const until = Date.now() + (Number.isFinite(wait) ? wait : RETRY_MAX_MS);
 				if (outage.failures === 0)
 					reportError("mobile: Expo failed; trying again later", [...failed.values()][0]?.error);
 				outage = { failures: outage.failures + 1, until };
 			} else if (messages.length > 0) outage = { failures: 0, until: 0 };
 
+			const after = Date.now();
+			// Expo takes messages: those it left in doubt before need not wait for their hour.
+			const isBack = taken > 0 && down === undefined;
+			const rested = (left: Left): Left => (isBack && left.unsure > 0 ? { ...left, due: after } : left);
 			const again: Waiting[] = [];
-			for (const news of due) {
-				const attempts = news.attempts + 1;
-				const putOff = { ...news, attempts, due: Math.max(outage.until, Date.now() + backoff(news.attempts)) };
-				if (unread.has(news)) {
-					again.push(putOff);
+			const putOff = (news: Waiting, phones: Left[]) =>
+				again.push({ ...news, phones, due: Math.min(...phones.map((left) => left.due)) });
+			for (const news of resting)
+				if (isBack && news.phones?.some(({ unsure }) => unsure > 0)) putOff(news, news.phones.map(rested));
+			for (const waited of due) {
+				const news = { ...waited, attempts: waited.attempts + 1 };
+				const retryAt = Math.max(outage.until, after + backoff(waited.attempts));
+				if (unread.has(waited)) {
+					if (waited.phones === null) again.push({ ...news, due: retryAt });
+					else
+						putOff(
+							news,
+							waited.phones.map((left) => (left.due <= now ? { ...left, due: retryAt } : left)),
+						);
 					continue;
 				}
-				const left = [...failed].filter(([message]) => sending.get(message)?.includes(news));
-				const unsure = news.unsure + (left.some(([, failure]) => failure.unsure) ? 1 : 0);
-				const tokens = left.flatMap(([{ to }, failure]) => (failure.unsure && unsure >= UNSURE_MAX ? [] : [to]));
-				if (tokens.length === 0) done.push(news);
-				else again.push({ ...putOff, due: down === undefined ? putOff.due : outage.until, unsure, phones: tokens });
+				const phones = (waited.phones ?? []).filter((left) => left.due > now).map(rested);
+				for (const [message, failure] of failed) {
+					if (sending.get(message)?.includes(waited) !== true) continue;
+					const { to: token } = message;
+					const unsure = waited.phones?.find((left) => left.token === token)?.unsure ?? 0;
+					if (!failure.unsure) {
+						phones.push({ token, unsure, due: down === undefined ? retryAt : outage.until });
+						continue;
+					}
+					const wait = UNSURE_WAITS[unsure];
+					if (wait === undefined) reportError("mobile: a notification may not have arrived", failure.error);
+					else phones.push({ token, unsure: unsure + 1, due: Math.max(outage.until, after + wait * retryMs()) });
+				}
+				if (phones.length === 0) done.push(waited);
+				else putOff(news, phones);
 			}
 			if (done.length + again.length > 0) await kept.settle(done, again);
 		};
@@ -316,23 +360,24 @@ export function serveNotifier(host: FacetHost<PiRoamPrincipal>): void {
 			const stopping = ctx.abortSignal ?? new AbortController().signal;
 			while (!stopping.aborted) {
 				const before = written;
-				const waiting = await kept.waiting();
-				if (written !== before) continue;
-				const at = Math.max(outage.until, Math.min(...waiting.map(({ due }) => due)));
-				if (at > Date.now()) {
-					await new Promise<void>((done) => {
-						const timer = setTimeout(done, Math.min(at - Date.now(), TIMER_MAX_MS));
-						timer.unref();
-						wake = () => {
-							clearTimeout(timer);
-							stopping.removeEventListener("abort", wake);
-							done();
-						};
-						stopping.addEventListener("abort", wake);
-						if (stopping.aborted || written !== before) wake();
-					});
-					wake();
-				} else await deliver(stopping);
+				const dues = (await kept.waiting()).map(({ due }) => due);
+				let at = listed ? Math.max(outage.until, Math.min(...dues)) : Number.POSITIVE_INFINITY;
+				if (at <= Date.now()) {
+					await deliver(stopping);
+					at = 0;
+				}
+				await new Promise<void>((done) => {
+					const timer = setTimeout(done, restMs(at, Date.now()));
+					timer.unref();
+					wake = () => {
+						clearTimeout(timer);
+						stopping.removeEventListener("abort", wake);
+						done();
+					};
+					stopping.addEventListener("abort", wake);
+					if (stopping.aborted || written !== before) wake();
+				});
+				wake();
 			}
 		});
 
@@ -347,7 +392,7 @@ export function serveNotifier(host: FacetHost<PiRoamPrincipal>): void {
 				const before = seen.get(is.session);
 				const news = newsOf(row, before, { since, now, live: met.has(is.session) });
 				const after = { ...is, answeredAt: Math.max(before?.answeredAt ?? 0, is.answeredAt) };
-				if (news !== undefined) waiting.push({ ...news, phones: null, due: now + delay(), attempts: 0, unsure: 0 });
+				if (news !== undefined) waiting.push({ ...news, phones: null, due: now + delay(), attempts: 0 });
 				// A session with no news, never seen, tells the next start nothing it would not judge the same.
 				const moved =
 					before !== undefined && (before.answeredAt !== after.answeredAt || before.failedAt !== after.failedAt);
@@ -355,14 +400,15 @@ export function serveNotifier(host: FacetHost<PiRoamPrincipal>): void {
 			}
 			// Kept before it counts as seen: a write that fails is made again, by the routine's next call.
 			if (changed.length > 0) await kept.record(changed, waiting);
-			if (waiting.length > 0) {
-				written++;
-				wake();
-			}
 			for (const { is } of rows) {
 				const before = seen.get(is.session);
 				seen.set(is.session, { ...is, answeredAt: Math.max(before?.answeredAt ?? 0, is.answeredAt) });
 				met.add(is.session);
+			}
+			if (waiting.length > 0 || !listed) {
+				listed = true;
+				written++;
+				wake();
 			}
 			// The list comes a page at a time: on to where nothing can be news.
 			const last = value.rows.at(-1);

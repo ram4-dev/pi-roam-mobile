@@ -14,9 +14,9 @@ guarda además sus datos de uso en el almacenamiento privado de la app. Se borra
 De cada teléfono: su identificador de avisos, la parte pública de su clave, a qué inicio de sesión pertenece y tus
 preferencias. Para no perder avisos si falla un envío o el Pi se reinicia, también la hora de la última respuesta y falla
 vistas de cada sesión y, de cada aviso pendiente, los identificadores de la sesión y la conversación, si respondió o
-falló (con un código del motivo), la hora y a qué teléfonos les falta. No guarda el texto de tus conversaciones, el de los
-avisos ni los nombres de las sesiones. Un pendiente se borra al enviarse, o a las 12 horas; las horas vistas, cuando el
-plugin arranca y tienen más de 12.
+falló (con un código del motivo), la hora, a qué teléfonos les falta, cuándo les toca y cuántos envíos quedaron en duda.
+No guarda el texto de tus conversaciones, el de los avisos ni los nombres de las sesiones. Un pendiente se borra al
+enviarse, o a las 12 horas; las horas vistas, cuando el plugin arranca y tienen más de 12.
 
 ## Qué pasa por las cuentas de quien publica la app
 

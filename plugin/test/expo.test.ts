@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { type PushMessage, retryAfterMs, sendPushes } from "../expo.ts";
+import { type PushMessage, readReceipts, redact, retryAfterMs, sendPushes } from "../expo.ts";
 
 let expo: Server;
 let batches: PushMessage[][];
@@ -89,6 +89,67 @@ describe("a send to Expo", () => {
 		assert.equal(sent.down, undefined);
 	});
 
+	it("takes any answer it can't read for one in doubt", async () => {
+		const bodies = [
+			"null",
+			"[]",
+			"1",
+			'"ok"',
+			"{}",
+			'{"data":null}',
+			'{"data":{}}',
+			'{"data":[]}',
+			'{"data":[null]}',
+		];
+		for (const body of [...bodies, '{"data":[{}]}', "<html>", ""]) {
+			answer = (_batch, response) => response.end(body);
+			const all = messages(1);
+			const sent = await sendPushes(all);
+			assert.equal(sent.failed.get(all[0]!)?.unsure, true, body);
+			assert.deepEqual(sent.down, { waitMs: 0 }, body);
+			assert.deepEqual(sent.errors, [], body);
+		}
+	});
+
+	it("keeps in doubt only the messages without a ticket", async () => {
+		answer = (_batch, response) => response.end(JSON.stringify({ data: [{ status: "ok", id: "r" }] }));
+		const all = messages(3);
+		const sent = await sendPushes(all);
+		assert.deepEqual([...sent.failed.keys()], all.slice(1));
+		assert.ok([...sent.failed.values()].every(({ unsure }) => unsure));
+		assert.equal(sent.taken, 1);
+		assert.equal(sent.down, undefined, "Expo itself works");
+	});
+
+	it("repeats no phone's token in its errors", async () => {
+		const token = "ExponentPushToken[secret-secret]";
+		const message = { ...messages(1)[0]!, to: token };
+		const ofAll = (sent: Awaited<ReturnType<typeof sendPushes>>) =>
+			[...sent.errors, ...[...sent.failed.values()].map(({ error }) => error)].join();
+		const answers: ReadonlyArray<readonly [number, string]> = [
+			[400, `bad ${token}`],
+			// The cut at 300 characters falls inside the token.
+			[503, `${"x".repeat(275)}${token}`],
+			[200, JSON.stringify({ data: [{ status: "error", message: `"${token}" is wrong` }] })],
+			[
+				200,
+				JSON.stringify({
+					data: [{ status: "error", message: token, details: { error: "MessageRateExceeded" } }],
+				}),
+			],
+		];
+		for (const [code, body] of answers) {
+			answer = (_batch, response) => response.writeHead(code).end(body);
+			const said = ofAll(await sendPushes([message]));
+			assert.notEqual(said, "");
+			assert.doesNotMatch(said, /secret|PushToken/, body);
+		}
+		answer = (_batch, response) =>
+			response.end(JSON.stringify({ data: { r: { status: "error", message: `${token} failed` }, s: null } }));
+		const { errors } = await readReceipts(new Map([["r", token]]));
+		assert.deepEqual(errors, ["[a phone's token] failed", "unknown error"]);
+	});
+
 	it("knows when Expo may have taken it", async () => {
 		answer = (_batch, response) => response.destroy();
 		assert.equal([...(await sendPushes(messages(1))).failed.values()][0]?.unsure, true);
@@ -105,4 +166,16 @@ it("reads a Retry-After in seconds or as a date", () => {
 	assert.equal(retryAfterMs("Wed, 21 Oct 2026 07:29:00 GMT", now), 60_000);
 	for (const none of [null, "", "soon", "-5", "Wed, 21 Oct 2026 07:00:00 GMT"])
 		assert.equal(retryAfterMs(none, now), 0);
+});
+
+it("heeds a Retry-After for an hour at most", () => {
+	const now = Date.now();
+	for (const long of ["3601", "864000", "9".repeat(400), new Date(now + 5 * 86_400_000).toUTCString()])
+		assert.equal(retryAfterMs(long, now), 3_600_000, long);
+});
+
+it("knows a token however it is written", () => {
+	assert.equal(redact("to ExpoPushToken[abc-1], sorry"), "to [a phone's token], sorry");
+	assert.equal(redact("?to=ExponentPushToken%5Babc%5D end"), "?to=[a phone's token] end");
+	assert.equal(redact("ExponentPushToken[abc"), "[a phone's token]");
 });

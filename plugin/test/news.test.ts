@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { SelectionRow } from "@earendil-works/pi-roam/v1";
 import { newsOf, type Seen, TTL_MS } from "../news.ts";
+import { restMs } from "../notifier.ts";
 
 const NOW = 1_900_000_000_000;
 const HOUR = 3_600_000;
@@ -54,4 +55,12 @@ it("tells a failure once while it lasts, dated now however long the session work
 	const failed = row({ failed: true, touchedAt: NOW - 20 * HOUR });
 	assert.equal(newsOf(failed, seen({}), live)?.at, NOW);
 	assert.equal(newsOf(failed, seen({ failedAt: NOW - 20 * HOUR }), live), undefined);
+});
+
+it("always rests between two looks at what is due", () => {
+	for (const at of [Number.NaN, Number.NEGATIVE_INFINITY, 0, NOW, NOW + 1, Number.POSITIVE_INFINITY]) {
+		const ms = restMs(at, NOW);
+		assert.ok(ms >= 100 && ms < 2 ** 31, `${at}: ${ms}`);
+	}
+	assert.equal(restMs(NOW + 5_000, NOW), 5_000);
 });
