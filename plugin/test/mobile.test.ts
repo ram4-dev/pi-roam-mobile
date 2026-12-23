@@ -216,7 +216,9 @@ describe("notifications", () => {
 		// All that leaves the Pi: nothing of the session but its id.
 		assert.deepEqual(push.data, { session });
 		assert.doesNotMatch(JSON.stringify(push), /Prueba|Hola|Rama/);
-		assert.equal((push as unknown as { ttl: number }).ttl, 43_200);
+		// Twelve hours, less what went by since the answer.
+		const { ttl } = push as unknown as { ttl: number };
+		assert.ok(ttl <= 43_200 && ttl > 43_190, String(ttl));
 		assert.equal(push.data.session, session);
 		await new Promise((done) => setTimeout(done, 500));
 		assert.equal(pushes.length, 1);
