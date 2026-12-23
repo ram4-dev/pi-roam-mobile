@@ -10,7 +10,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "check": "tsc --noEmit",
-    "test": "node --test \"src/*.test.ts\""
+    "test": "node --test \"src/*.test.ts\"",
+    "test:seal": "node --test --test-timeout=300000 modules/sealed/test/seal.test.ts"
   },
   "dependencies": {
     "@react-navigation/native": "^7.5.5",
