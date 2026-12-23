@@ -53,8 +53,8 @@ export async function applySettings(api: Api, settings: PushSettings, ask: boole
     await api.unregister();
     return undefined;
   }
-  // An emulator with Google's services gets them too; only a development build says so.
-  if (!Device.isDevice && !__DEV__) return "Las notificaciones necesitan un teléfono real.";
+  // An emulator with Google's services gets them too; only a build for one (`development`, `emulator`) says so.
+  if (!Device.isDevice && !__DEV__ && process.env.EXPO_PUBLIC_EMULATOR !== "1") return "Las notificaciones necesitan un teléfono real.";
   const projectId: unknown = Constants.expoConfig?.extra?.eas?.projectId;
   if (typeof projectId !== "string") return "Esta compilación no tiene proyecto de Expo (EAS_PROJECT_ID).";
   if (Platform.OS === "android")

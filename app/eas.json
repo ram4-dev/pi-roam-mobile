@@ -30,6 +30,17 @@
         "simulator": true
       }
     },
+    "emulator": {
+      "distribution": "internal",
+      "environment": "preview",
+      "env": {
+        "PI_LOCALHOST": "1",
+        "EXPO_PUBLIC_EMULATOR": "1"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
     "production": {
       "autoIncrement": true,
       "environment": "production"
